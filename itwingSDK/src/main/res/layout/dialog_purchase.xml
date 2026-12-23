@@ -193,6 +193,15 @@
             android:paddingEnd="22dp"
             android:paddingBottom="12dp">
 
+            <ProgressBar
+                android:id="@+id/itwing_purchase_progress"
+                style="?android:attr/progressBarStyleSmall"
+                android:layout_width="wrap_content"
+                android:layout_height="24dp"
+                android:layout_gravity="center_horizontal"
+                android:indeterminate="true"
+                android:visibility="gone" />
+
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/itwing_purchase_continue"
                 style="@style/ITWingPrimaryMaterialCTA"

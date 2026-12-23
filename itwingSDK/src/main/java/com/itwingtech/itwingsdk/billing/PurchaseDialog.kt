@@ -62,6 +62,7 @@ internal object PurchaseDialog {
         val renewalNote = content.findViewById<TextView>(R.id.itwing_purchase_renewal_note)
         val benefits = content.findViewById<LinearLayout>(R.id.itwing_purchase_benefits)
         val continueButton = content.findViewById<MaterialButton>(R.id.itwing_purchase_continue)
+        val progress = content.findViewById<android.widget.ProgressBar>(R.id.itwing_purchase_progress)
         val restoreLink = content.findViewById<TextView>(R.id.itwing_purchase_restore)
         val termsLink = content.findViewById<TextView>(R.id.itwing_purchase_terms)
         val privacyLink = content.findViewById<TextView>(R.id.itwing_purchase_privacy)
@@ -224,6 +225,7 @@ internal object PurchaseDialog {
                 return@setOnClickListener
             }
             continueButton.isEnabled = false
+            progress.visibility = View.VISIBLE
             continueButton.text = "Opening Google Play..."
             status.visibility = View.VISIBLE
             status.text = "Opening secure Google Play checkout..."
@@ -231,9 +233,11 @@ internal object PurchaseDialog {
                 activity.runOnUiThread {
                     deliverResult(result)
                     if (result.responseCode == BillingClient.BillingResponseCode.OK) {
+                        progress.visibility = View.GONE
                         status.text = "Purchase completed successfully."
                         dialog?.dismiss()
                     } else {
+                        progress.visibility = View.GONE
                         continueButton.isEnabled = true
                         continueButton.text = selectableProducts.getOrNull(selectedIndex)?.let { actionTitle(it, detailsProvider(it), paywall) }
                             ?: paywall.ctaLabel
@@ -252,14 +256,26 @@ internal object PurchaseDialog {
             text = paywall.restoreLabel
             setOnClickListener {
                 isEnabled = false
+                progress.visibility = View.VISIBLE
+                status.visibility = View.VISIBLE
+                status.text = "Checking your purchases..."
                 text = "Checking..."
                 restore?.invoke { active ->
                     activity.runOnUiThread {
+                        progress.visibility = View.GONE
                         isEnabled = true
                         text = if (active) "Restored" else paywall.restoreLabel
+                        status.visibility = View.VISIBLE
+                        status.text = if (active) "Your purchase was restored successfully." else "No active purchase was found on this Google Play account."
                     }
                 }
             }
+        }
+
+        content.findViewById<android.widget.ScrollView>(R.id.itwing_purchase_scroll).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            setOnTouchListener { _, event -> event.actionMasked == android.view.MotionEvent.ACTION_MOVE }
         }
 
         termsLink.setOnClickListener { openLegal(activity, "terms", "Terms of Use") }
