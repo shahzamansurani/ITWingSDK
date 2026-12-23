@@ -215,8 +215,8 @@ data class PaywallConfig(
     val restoreLabel: String = "Restore purchases",
     val benefits: List<String> = listOf(
         "No banners or full-screen ads",
-        "Unlock all premium features",
-        "Restore purchases on a new device",
+        "Unlock all premium media",
+        "Restore on a new device",
     ),
     val defaultProductId: String? = null,
 )
