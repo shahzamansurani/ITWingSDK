@@ -391,6 +391,11 @@ class SubscriptionManager(
     fun maybeShowDailyPaywall(activity: Activity) {
         val paywall = configProvider().subscriptions.paywall
         if (!paywall.enabled || !paywall.dailyAutoShow || isAdFree()) return
+        val targetActivity = paywall.dailyShowActivity?.trim().orEmpty()
+        if (targetActivity.isNotBlank() &&
+            activity.javaClass.name != targetActivity &&
+            activity.javaClass.simpleName != targetActivity
+        ) return
         if (activity.isFinishing || activity.isDestroyed || products().none { it.isGooglePlayStore() && it.productId.isNotBlank() }) return
         if (dialogInFlight.get() || FullscreenAdState.isActive() || FullscreenAdState.wasRecentlyEnded()) return
         val preferences = activity.getSharedPreferences("itwing_sdk_paywall", Activity.MODE_PRIVATE)
@@ -401,7 +406,7 @@ class SubscriptionManager(
                 preferences.edit().putString("last_daily_paywall", today).apply()
                 showPurchaseDialog(activity)
             }
-        }, 450L)
+        }, paywall.dailyShowDelaySeconds.coerceIn(0, 30) * 1000L)
     }
 
     private fun markDailyPaywallShown(activity: Activity) {

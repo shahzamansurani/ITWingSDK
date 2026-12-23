@@ -207,9 +207,11 @@ data class SubscriptionConfig(
 data class PaywallConfig(
     val enabled: Boolean = true,
     val dailyAutoShow: Boolean = true,
+    val dailyShowDelaySeconds: Int = 2,
+    val dailyShowActivity: String? = null,
     val headline: String = "Go Premium",
     val subtitle: String = "Unlock the full premium experience",
-    val ctaLabel: String = "Continue",
+    val ctaLabel: String = "Subscribe yearly",
     val restoreLabel: String = "Restore purchases",
     val benefits: List<String> = listOf(
         "No banners or full-screen ads",

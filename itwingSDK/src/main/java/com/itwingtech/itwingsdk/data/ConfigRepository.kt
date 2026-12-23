@@ -839,9 +839,11 @@ class ConfigRepository(
         return PaywallConfig(
             enabled = item.optBoolean("enabled", true),
             dailyAutoShow = item.optBoolean("daily_auto_show", true),
+            dailyShowDelaySeconds = item.optInt("daily_show_delay_seconds", 2).coerceIn(0, 30),
+            dailyShowActivity = item.optCleanString("daily_show_activity"),
             headline = item.optCleanString("headline") ?: "Go Premium",
             subtitle = item.optCleanString("subtitle") ?: "Unlock the full premium experience",
-            ctaLabel = item.optCleanString("cta_label") ?: "Continue",
+            ctaLabel = item.optCleanString("cta_label") ?: "Subscribe yearly",
             restoreLabel = item.optCleanString("restore_label") ?: "Restore purchases",
             benefits = benefits.ifEmpty { PaywallConfig().benefits },
             defaultProductId = item.optCleanString("default_product_id"),

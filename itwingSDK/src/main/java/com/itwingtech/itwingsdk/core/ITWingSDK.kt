@@ -70,7 +70,7 @@ import com.itwingtech.itwingsdk.ads.ITWingRecyclerAdOptions
 import com.itwingtech.itwingsdk.ads.ITWingAdView
 
 object ITWingSDK {
-    const val VERSION: String = "1.71"
+    const val VERSION: String = "1.72"
     private const val BILLING_STARTUP_TIMEOUT_MS = 8_000L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -876,6 +876,7 @@ object ITWingSDK {
                 analytics.track("sdk_cached_config_loaded", mapOf("config_version" to config.configVersion))
                 notifyListeners { it.onConfigLoaded(config) }
                 notifyListeners { it.onOfflineMode("Loaded cached SDK config; refreshing remote config in background.") }
+                scheduleDailyPaywall()
             }
 
             /*
@@ -947,6 +948,7 @@ object ITWingSDK {
                 )
                 notifyReady(true)
                 notifyListeners { it.onConfigLoaded(remote) }
+                scheduleDailyPaywall()
                 FirebaseRuntimeManager.configure(activity.applicationContext, config.firebase)
                 SDKTelemetry.track(
                     "fcm_configured",
@@ -2654,6 +2656,14 @@ object ITWingSDK {
         } else {
             activity
         }
+    }
+
+    /** Re-evaluate the daily Premium prompt after cached/remote configuration becomes available. */
+    private fun scheduleDailyPaywall() {
+        if (!::subscriptions.isInitialized) return
+        val activity = getActiveActivity() ?: return
+        if (isSdkInternalFlowActivity(activity)) return
+        mainHandler.post { subscriptions.maybeShowDailyPaywall(activity) }
     }
 
 //    @Volatile

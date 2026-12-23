@@ -14,7 +14,8 @@ import com.google.android.material.button.MaterialButton
 import com.itwingtech.itwingsdk.R
 import com.itwingtech.itwingsdk.core.AdPlacementConfig
 import com.itwingtech.itwingsdk.core.ITWingSDK
-import com.itwingtech.itwingsdk.ui.GlassDialogWindow
+import com.itwingtech.itwingsdk.ui.SdkDialogTheme
+import com.itwingtech.itwingsdk.ui.SdkDialogWindow
 import com.itwingtech.itwingsdk.utils.safeCallback
 
 internal object RewardedIntroDialog {
@@ -95,6 +96,10 @@ internal object RewardedIntroDialog {
                         setContentView(
                             R.layout.watchad_dialog
                         )
+
+                        findViewById<android.view.View>(R.id.watchad_root)?.let { root ->
+                            SdkDialogTheme.apply(root, activity)
+                        }
 
                         setCancelable(true)
 
@@ -185,7 +190,11 @@ internal object RewardedIntroDialog {
 
                 runCatching {
                     dialog.show()
-                    GlassDialogWindow.apply(dialog.window, activity.dialogWidth())
+                    SdkDialogWindow.apply(
+                        dialog.window,
+                        WindowManager.LayoutParams.MATCH_PARENT,
+                        WindowManager.LayoutParams.MATCH_PARENT,
+                    )
                 }.onFailure {
                     callSkipOnce()
                 }

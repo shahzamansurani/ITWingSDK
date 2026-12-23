@@ -56,13 +56,14 @@ internal object PurchaseDialog {
         val title = content.findViewById<TextView>(R.id.itwing_purchase_title)
         val subtitle = content.findViewById<TextView>(R.id.itwing_purchase_subtitle)
         val status = content.findViewById<TextView>(R.id.itwing_purchase_status)
+        val renewalNote = content.findViewById<TextView>(R.id.itwing_purchase_renewal_note)
         val benefits = content.findViewById<LinearLayout>(R.id.itwing_purchase_benefits)
         val continueButton = content.findViewById<MaterialButton>(R.id.itwing_purchase_continue)
         val restoreButton = content.findViewById<MaterialButton>(R.id.itwing_purchase_restore)
         val cancelButton = content.findViewById<MaterialButton>(R.id.itwing_purchase_cancel)
         val closeButton = content.findViewById<ImageButton>(R.id.itwing_purchase_close)
         val resultDelivered = AtomicBoolean(false)
-        SdkDialogTheme.apply(content, activity)
+        SdkDialogTheme.apply(content.findViewById(R.id.itwing_purchase_surface), activity)
         val titleColor = SdkDialogTheme.color(activity, "dialog_title_color", Color.rgb(17, 24, 39))
         val descriptionColor = SdkDialogTheme.color(activity, "dialog_description_color", Color.rgb(102, 112, 133))
         val closeColor = SdkDialogTheme.color(activity, "dialog_close_icon_color", descriptionColor)
@@ -96,13 +97,27 @@ internal object PurchaseDialog {
         }
 
         paywall.benefits.take(5).forEach { benefit ->
-            val row = TextView(activity).apply {
-                text = "✓  $benefit"
-                setTextColor(titleColor)
-                textSize = 14f
-                setPadding(activity.dp(8), activity.dp(5), activity.dp(8), activity.dp(5))
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(0, activity.dp(4), 0, activity.dp(4))
                 contentDescription = benefit
             }
+            val icon = TextView(activity).apply {
+                text = "✓"
+                gravity = android.view.Gravity.CENTER
+                setTextColor(primaryColor)
+                textSize = 12f
+                background = activity.getDrawable(R.drawable.itwing_benefit_icon_bg)
+            }
+            row.addView(icon, LinearLayout.LayoutParams(activity.dp(34), activity.dp(34)))
+            val label = TextView(activity).apply {
+                text = benefit
+                setTextColor(titleColor)
+                textSize = 14f
+                setPadding(activity.dp(12), 0, 0, 0)
+            }
+            row.addView(label, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             benefits.addView(row)
         }
 
@@ -132,6 +147,14 @@ internal object PurchaseDialog {
             continueButton.text = if (owned) "Active purchase" else paywall.ctaLabel
             continueButton.isEnabled = !owned
             continueButton.alpha = if (owned) 0.72f else 1f
+            product?.let {
+                val oneTime = it.billingProductType() == BillingClient.ProductType.INAPP || it.billingPeriod.equals("lifetime", true)
+                renewalNote.text = if (oneTime) {
+                    "One-time purchase for lifetime access."
+                } else {
+                    "Renews automatically at ${it.displayPrice(detailsProvider(it))}.\nCancel anytime in Google Play."
+                }
+            }
         }
 
         selectableProducts.forEachIndexed { index, product ->
@@ -164,6 +187,12 @@ internal object PurchaseDialog {
                     details?.subscriptionPeriodLabel(product) ?: product.billingPeriod.replaceFirstChar { it.titlecase() }
                 }
                 setTextColor(descriptionColor)
+            }
+            row.findViewById<TextView>(R.id.itwing_purchase_product_price_period).text = when {
+                productType == BillingClient.ProductType.INAPP -> "one-time"
+                product.billingPeriod.equals("yearly", true) || product.billingPeriod.equals("annual", true) -> "/ year"
+                product.billingPeriod.equals("weekly", true) -> "/ week"
+                else -> "/ month"
             }
 
             val description = details?.description?.takeIf { it.isNotBlank() }
