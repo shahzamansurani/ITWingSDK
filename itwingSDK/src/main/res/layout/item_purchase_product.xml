@@ -23,7 +23,7 @@
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_weight="1"
+        android:layout_weight="0.56"
         android:orientation="vertical">
 
         <LinearLayout
@@ -36,6 +36,8 @@
                 android:id="@+id/itwing_purchase_product_name"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
                 android:textColor="@color/itwing_sdk_text_primary"
                 android:textSize="16sp"
                 android:textStyle="bold" />
@@ -66,9 +68,10 @@
     </LinearLayout>
 
     <LinearLayout
-        android:layout_width="wrap_content"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
+        android:layout_weight="0.44"
         android:gravity="end"
         android:orientation="vertical">
 
@@ -77,9 +80,10 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:gravity="end"
-            android:maxLines="1"
             android:textColor="@color/itwing_sdk_primary_text"
-            android:textSize="16sp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textSize="14sp"
             android:textStyle="bold" />
 
         <TextView
@@ -87,6 +91,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:gravity="end"
+            android:maxLines="1"
             android:textColor="@color/itwing_sdk_text_muted"
             android:textSize="11sp" />
     </LinearLayout>

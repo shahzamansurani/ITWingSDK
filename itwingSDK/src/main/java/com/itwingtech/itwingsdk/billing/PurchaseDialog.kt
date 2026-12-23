@@ -2,9 +2,11 @@ package com.itwingtech.itwingsdk.billing
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.view.LayoutInflater
 import android.view.View
 import android.view.WindowManager
@@ -20,6 +22,7 @@ import com.itwingtech.itwingsdk.R
 import com.itwingtech.itwingsdk.core.SubscriptionProductConfig
 import com.itwingtech.itwingsdk.core.SubscriptionPlanInfo
 import com.itwingtech.itwingsdk.core.PaywallConfig
+import com.itwingtech.itwingsdk.core.ITWingSDK
 import com.itwingtech.itwingsdk.ui.SdkDialogTheme
 import com.itwingtech.itwingsdk.ui.SdkDialogWindow
 import java.time.Instant
@@ -59,7 +62,9 @@ internal object PurchaseDialog {
         val renewalNote = content.findViewById<TextView>(R.id.itwing_purchase_renewal_note)
         val benefits = content.findViewById<LinearLayout>(R.id.itwing_purchase_benefits)
         val continueButton = content.findViewById<MaterialButton>(R.id.itwing_purchase_continue)
-        val restoreButton = content.findViewById<MaterialButton>(R.id.itwing_purchase_restore)
+        val restoreLink = content.findViewById<TextView>(R.id.itwing_purchase_restore)
+        val termsLink = content.findViewById<TextView>(R.id.itwing_purchase_terms)
+        val privacyLink = content.findViewById<TextView>(R.id.itwing_purchase_privacy)
         val cancelButton = content.findViewById<MaterialButton>(R.id.itwing_purchase_cancel)
         val closeButton = content.findViewById<ImageButton>(R.id.itwing_purchase_close)
         val resultDelivered = AtomicBoolean(false)
@@ -144,7 +149,7 @@ internal object PurchaseDialog {
             }
             val product = selectableProducts.getOrNull(selectedIndex)
             val owned = product != null && currentSubscription?.active == true && product.productId.trim() in ownedProductIds
-            continueButton.text = if (owned) "Active purchase" else paywall.ctaLabel
+            continueButton.text = if (owned) "Active purchase" else product?.let { actionTitle(it, detailsProvider(it), paywall) } ?: paywall.ctaLabel
             continueButton.isEnabled = !owned
             continueButton.alpha = if (owned) 0.72f else 1f
             product?.let {
@@ -152,7 +157,12 @@ internal object PurchaseDialog {
                 renewalNote.text = if (oneTime) {
                     "One-time purchase for lifetime access."
                 } else {
-                    "Renews automatically at ${it.displayPrice(detailsProvider(it))}.\nCancel anytime in Google Play."
+                    val price = it.displayPrice(detailsProvider(it))
+                    if (price.startsWith("See price", ignoreCase = true)) {
+                        "Renews automatically.\nCancel anytime in Google Play."
+                    } else {
+                        "Renews automatically at $price.\nCancel anytime in Google Play."
+                    }
                 }
             }
         }
@@ -225,7 +235,8 @@ internal object PurchaseDialog {
                         dialog?.dismiss()
                     } else {
                         continueButton.isEnabled = true
-                        continueButton.text = paywall.ctaLabel
+                        continueButton.text = selectableProducts.getOrNull(selectedIndex)?.let { actionTitle(it, detailsProvider(it), paywall) }
+                            ?: paywall.ctaLabel
                         status.visibility = View.VISIBLE
                         status.text = result.debugMessage.takeIf { it.isNotBlank() }
                             ?: "Google Play Billing could not open this purchase. Please try again."
@@ -235,23 +246,24 @@ internal object PurchaseDialog {
         }
         renderSelection()
 
-        restoreButton.apply {
+        restoreLink.apply {
             visibility = if (restore == null) View.GONE else View.VISIBLE
             setTextColor(primaryColor)
             text = paywall.restoreLabel
-            strokeColor = ColorStateList.valueOf(primaryColor.withAlpha(0x55))
-            rippleColor = ColorStateList.valueOf(primaryColor.withAlpha(0x22))
             setOnClickListener {
                 isEnabled = false
-                text = "Checking purchases..."
+                text = "Checking..."
                 restore?.invoke { active ->
                     activity.runOnUiThread {
                         isEnabled = true
-                        text = if (active) "Purchase restored" else "Restore purchases"
+                        text = if (active) "Restored" else paywall.restoreLabel
                     }
                 }
             }
         }
+
+        termsLink.setOnClickListener { openLegal(activity, "terms", "Terms of Use") }
+        privacyLink.setOnClickListener { openLegal(activity, "privacy", "Privacy Policy") }
 
         cancelButton.apply {
             setTextColor(Color.rgb(100, 116, 139))
@@ -315,6 +327,48 @@ internal object PurchaseDialog {
             ?: googleFormattedPrice(details, this)
             ?: formattedConfiguredPrice()
             ?: "See price in Google Play"
+    }
+
+    private fun actionTitle(
+        product: SubscriptionProductConfig,
+        details: ProductDetails?,
+        paywall: PaywallConfig,
+    ): String {
+        val label = product.displayName(details).trim().removeSuffix(" Plan").trim().ifBlank {
+            product.billingPeriod.replace('_', ' ').replaceFirstChar { it.titlecase() }
+        }.lowercase()
+        val configured = paywall.ctaLabel.trim()
+        if (configured.contains("{plan}", ignoreCase = true)) {
+            return configured.replace("{plan}", label.lowercase(), ignoreCase = true)
+        }
+        if (configured.equals("Subscribe yearly", ignoreCase = true) || configured.equals("Continue", ignoreCase = true)) {
+            return if (product.billingProductType() == BillingClient.ProductType.INAPP || product.billingPeriod.equals("lifetime", true)) {
+                "Buy ${label.lowercase()}"
+            } else {
+                "Subscribe ${label.lowercase()}"
+            }
+        }
+        return configured.ifBlank { "Subscribe ${label.lowercase()}" }
+    }
+
+    private fun openLegal(activity: Activity, kind: String, title: String) {
+        val url = ITWingSDK.getAppUrl(kind)?.trim().orEmpty()
+        if (url.isNotBlank()) {
+            runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                .onFailure { showLegalContent(activity, kind, title) }
+            return
+        }
+        showLegalContent(activity, kind, title)
+    }
+
+    private fun showLegalContent(activity: Activity, kind: String, title: String) {
+        val content = ITWingSDK.getLegalContent(kind)?.trim().orEmpty()
+        if (content.isBlank()) return
+        AlertDialog.Builder(activity)
+            .setTitle(title)
+            .setMessage(content)
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
     }
 
     private fun SubscriptionProductConfig.displayName(details: ProductDetails?): String {
