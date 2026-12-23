@@ -5,15 +5,18 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.view.LayoutInflater
 import android.view.View
-import android.view.WindowManager
+import android.view.ViewGroup
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
+import androidx.core.text.buildSpannedString
+import androidx.core.text.color
 import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingResult
 import com.android.billingclient.api.ProductDetails
@@ -24,7 +27,6 @@ import com.itwingtech.itwingsdk.core.SubscriptionPlanInfo
 import com.itwingtech.itwingsdk.core.PaywallConfig
 import com.itwingtech.itwingsdk.core.ITWingSDK
 import com.itwingtech.itwingsdk.ui.SdkDialogTheme
-import com.itwingtech.itwingsdk.ui.SdkDialogWindow
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -64,6 +66,7 @@ internal object PurchaseDialog {
         val continueButton = content.findViewById<MaterialButton>(R.id.itwing_purchase_continue)
         val progress = content.findViewById<android.widget.ProgressBar>(R.id.itwing_purchase_progress)
         val restoreLink = content.findViewById<TextView>(R.id.itwing_purchase_restore)
+        val restoreProgress = content.findViewById<android.widget.ProgressBar>(R.id.itwing_purchase_restore_progress)
         val termsLink = content.findViewById<TextView>(R.id.itwing_purchase_terms)
         val privacyLink = content.findViewById<TextView>(R.id.itwing_purchase_privacy)
         val cancelButton = content.findViewById<MaterialButton>(R.id.itwing_purchase_cancel)
@@ -76,6 +79,13 @@ internal object PurchaseDialog {
         title.setTextColor(titleColor)
         subtitle.setTextColor(descriptionColor)
         closeButton.imageTintList = ColorStateList.valueOf(closeColor)
+        progress.indeterminateTintList = ColorStateList.valueOf(Color.WHITE)
+        restoreProgress.indeterminateTintList = ColorStateList.valueOf(primaryColor)
+        (closeButton.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { params ->
+            params.topMargin = activity.dp(8)
+            params.marginEnd = activity.dp(16)
+            closeButton.layoutParams = params
+        }
 
         fun deliverResult(result: BillingResult) {
             if (resultDelivered.compareAndSet(false, true)) {
@@ -92,7 +102,40 @@ internal object PurchaseDialog {
             )
         }
 
-        title.text = paywall.headline
+        var overlayParent: ViewGroup? = null
+        var overlayRemoved = false
+
+        val previousStatusBarColor = activity.window.statusBarColor
+        val previousNavigationBarColor = activity.window.navigationBarColor
+        val previousSystemUiVisibility = activity.window.decorView.systemUiVisibility
+        fun applyPaywallBars() {
+            activity.window.statusBarColor = Color.rgb(238, 244, 255)
+            activity.window.navigationBarColor = Color.WHITE
+            activity.window.decorView.systemUiVisibility = previousSystemUiVisibility or
+                android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+                android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        }
+        fun restorePaywallBars() {
+            activity.window.statusBarColor = previousStatusBarColor
+            activity.window.navigationBarColor = previousNavigationBarColor
+            activity.window.decorView.systemUiVisibility = previousSystemUiVisibility
+        }
+        fun closeOverlay(cancel: Boolean = true) {
+            if (overlayRemoved) return
+            overlayRemoved = true
+            overlayParent?.removeView(content)
+            restorePaywallBars()
+            if (cancel) deliverCancellation()
+        }
+
+        title.text = if (paywall.headline.trim().equals("Go Premium", ignoreCase = true)) {
+            buildSpannedString {
+                color(titleColor) { append("Go ") }
+                color(primaryColor) { append("Premium") }
+            }
+        } else {
+            paywall.headline
+        }
         val hasActivePurchase = currentSubscription?.active == true
         subtitle.text = paywall.subtitle
         if (hasActivePurchase) {
@@ -127,12 +170,63 @@ internal object PurchaseDialog {
             benefits.addView(row)
         }
 
-        var dialog: AlertDialog? = null
         val rows = mutableListOf<LinearLayout>()
         val selectableProducts = products.toList()
         val defaultIndex = selectableProducts.indexOfFirst { it.id == paywall.defaultProductId || it.productId == paywall.defaultProductId }
             .takeIf { it >= 0 } ?: 0
         var selectedIndex = defaultIndex
+        var isBusy = false
+        var transientStatusRunnable: Runnable? = null
+
+        fun showStatus(
+            message: String,
+            error: Boolean = false,
+            success: Boolean = false,
+            transient: Boolean = false,
+        ) {
+            transientStatusRunnable?.let { content.removeCallbacks(it) }
+            status.visibility = View.VISIBLE
+            status.text = message
+            val textColor = when {
+                error -> Color.rgb(185, 28, 28)
+                success -> Color.rgb(22, 101, 52)
+                else -> descriptionColor
+            }
+            val fillColor = when {
+                error -> Color.rgb(254, 242, 242)
+                success -> Color.rgb(240, 253, 244)
+                else -> Color.rgb(248, 250, 252)
+            }
+            val strokeColor = when {
+                error -> Color.rgb(252, 165, 165)
+                success -> Color.rgb(134, 239, 172)
+                else -> Color.rgb(226, 232, 240)
+            }
+            status.setTextColor(textColor)
+            status.background = GradientDrawable().apply {
+                setColor(fillColor)
+                setStroke(activity.dp(1), strokeColor)
+                cornerRadius = activity.dp(14).toFloat()
+            }
+            if (transient) {
+                transientStatusRunnable = Runnable {
+                    status.visibility = View.GONE
+                }
+                transientStatusRunnable?.let { content.postDelayed(it, 3_000L) }
+            }
+        }
+
+        fun setBusy(busy: Boolean, buttonLabel: String? = null, restoreOnly: Boolean = false) {
+            isBusy = busy
+            continueButton.isEnabled = !busy && !restoreOnly
+            restoreLink.isEnabled = !busy
+            continueButton.alpha = if (busy) 0.84f else 1f
+            restoreLink.alpha = if (busy) 0.55f else 1f
+            rows.forEach { it.isEnabled = !busy }
+            progress.visibility = if (busy && !restoreOnly) View.VISIBLE else View.GONE
+            restoreProgress.visibility = if (busy && restoreOnly) View.VISIBLE else View.GONE
+            if (buttonLabel != null) continueButton.text = buttonLabel
+        }
 
         fun rowBackground(selected: Boolean): GradientDrawable = GradientDrawable().apply {
             setColor(if (selected) ColorUtils.setAlphaComponent(primaryColor, 0x12) else Color.WHITE)
@@ -144,14 +238,19 @@ internal object PurchaseDialog {
             rows.forEachIndexed { index, row ->
                 val selected = index == selectedIndex
                 row.background = rowBackground(selected)
-                row.findViewById<android.widget.ImageView>(R.id.itwing_purchase_product_radio)
-                    .setImageResource(if (selected) R.drawable.itwing_purchase_radio_selected else R.drawable.itwing_purchase_radio_unselected)
+                row.findViewById<android.widget.ImageView>(R.id.itwing_purchase_product_radio).apply {
+                    setImageDrawable(
+                        if (selected) selectedRadioDrawable(activity, primaryColor)
+                        else activity.getDrawable(R.drawable.itwing_purchase_radio_unselected)
+                    )
+                    contentDescription = if (selected) "Selected" else "Not selected"
+                }
                 row.contentDescription = selectableProducts[index].displayName(detailsProvider(selectableProducts[index])) + if (selected) ", selected" else ", not selected"
             }
             val product = selectableProducts.getOrNull(selectedIndex)
             val owned = product != null && currentSubscription?.active == true && product.productId.trim() in ownedProductIds
             continueButton.text = if (owned) "Active purchase" else product?.let { actionTitle(it, detailsProvider(it), paywall) } ?: paywall.ctaLabel
-            continueButton.isEnabled = !owned
+            continueButton.isEnabled = !owned && !isBusy
             continueButton.alpha = if (owned) 0.72f else 1f
             product?.let {
                 val oneTime = it.billingProductType() == BillingClient.ProductType.INAPP || it.billingPeriod.equals("lifetime", true)
@@ -159,7 +258,7 @@ internal object PurchaseDialog {
                     "One-time purchase for lifetime access."
                 } else {
                     val price = it.displayPrice(detailsProvider(it))
-                    if (price.startsWith("See price", ignoreCase = true)) {
+                    if (price.equals("Price unavailable", ignoreCase = true)) {
                         "Renews automatically.\nCancel anytime in Google Play."
                     } else {
                         "Renews automatically at $price.\nCancel anytime in Google Play."
@@ -176,7 +275,7 @@ internal object PurchaseDialog {
             row.layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
-            )
+            ).apply { bottomMargin = activity.dp(10) }
 
             row.findViewById<TextView>(R.id.itwing_purchase_product_name).apply {
                 text = product.displayName(details)
@@ -218,32 +317,35 @@ internal object PurchaseDialog {
         continueButton.backgroundTintList = ColorStateList.valueOf(primaryColor)
         continueButton.rippleColor = ColorStateList.valueOf(primaryColor.withAlpha(0x33))
         continueButton.setOnClickListener {
+            if (isBusy) return@setOnClickListener
             val product = selectableProducts.getOrNull(selectedIndex) ?: return@setOnClickListener
             if (activity.isFinishing || activity.isDestroyed) {
                 deliverResult(failedResult("Activity is not available."))
-                dialog?.dismiss()
+                closeOverlay()
                 return@setOnClickListener
             }
-            continueButton.isEnabled = false
-            progress.visibility = View.VISIBLE
-            continueButton.text = "Opening Google Play..."
-            status.visibility = View.VISIBLE
-            status.text = "Opening secure Google Play checkout..."
+            setBusy(true, "Opening Google Play…")
+            showStatus("Opening secure Google Play checkout…")
             launcher(product) { result ->
                 activity.runOnUiThread {
-                    deliverResult(result)
                     if (result.responseCode == BillingClient.BillingResponseCode.OK) {
-                        progress.visibility = View.GONE
-                        status.text = "Purchase completed successfully."
-                        dialog?.dismiss()
+                        setBusy(false)
+                        showStatus("Purchase completed successfully.", success = true)
+                        deliverResult(result)
+                        closeOverlay(cancel = false)
                     } else {
-                        progress.visibility = View.GONE
-                        continueButton.isEnabled = true
-                        continueButton.text = selectableProducts.getOrNull(selectedIndex)?.let { actionTitle(it, detailsProvider(it), paywall) }
-                            ?: paywall.ctaLabel
-                        status.visibility = View.VISIBLE
-                        status.text = result.debugMessage.takeIf { it.isNotBlank() }
-                            ?: "Google Play Billing could not open this purchase. Please try again."
+                        setBusy(false)
+                        renderSelection()
+                        val message = if (result.responseCode == BillingClient.BillingResponseCode.USER_CANCELED) {
+                            "Purchase canceled. You can try again whenever you’re ready."
+                        } else {
+                            safeBillingErrorMessage(result)
+                        }
+                        showStatus(
+                            message,
+                            error = result.responseCode != BillingClient.BillingResponseCode.USER_CANCELED,
+                            transient = true,
+                        )
                     }
                 }
             }
@@ -255,19 +357,25 @@ internal object PurchaseDialog {
             setTextColor(primaryColor)
             text = paywall.restoreLabel
             setOnClickListener {
-                isEnabled = false
-                progress.visibility = View.VISIBLE
-                status.visibility = View.VISIBLE
-                status.text = "Checking your purchases..."
-                text = "Checking..."
-                restore?.invoke { active ->
-                    activity.runOnUiThread {
-                        progress.visibility = View.GONE
-                        isEnabled = true
-                        text = if (active) "Restored" else paywall.restoreLabel
-                        status.visibility = View.VISIBLE
-                        status.text = if (active) "Your purchase was restored successfully." else "No active purchase was found on this Google Play account."
+                if (isBusy) return@setOnClickListener
+                setBusy(true, restoreOnly = true)
+                showStatus("Checking your purchases…")
+                runCatching {
+                    restore?.invoke { active ->
+                        activity.runOnUiThread {
+                            setBusy(false)
+                            renderSelection()
+                            if (active) {
+                                showStatus("Your purchase was restored successfully.", success = true)
+                            } else {
+                                showStatus("No active purchase was found on this Google Play account.")
+                            }
+                        }
                     }
+                }.onFailure {
+                    setBusy(false)
+                    renderSelection()
+                    showStatus("Could not check your purchases. Please try again.", error = true)
                 }
             }
         }
@@ -286,54 +394,25 @@ internal object PurchaseDialog {
             rippleColor = ColorStateList.valueOf(primaryColor.withAlpha(0x18))
         }
 
-        dialog = AlertDialog.Builder(activity)
-            .setView(content)
-            .create()
-
-        val previousStatusBarColor = activity.window.statusBarColor
-        val previousNavigationBarColor = activity.window.navigationBarColor
-        val previousSystemUiVisibility = activity.window.decorView.systemUiVisibility
-        fun applyPaywallBars() {
-            activity.window.statusBarColor = Color.rgb(238, 244, 255)
-            activity.window.navigationBarColor = Color.rgb(238, 244, 255)
-            activity.window.decorView.systemUiVisibility = previousSystemUiVisibility or
-                android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
-                android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-        }
-        fun restorePaywallBars() {
-            activity.window.statusBarColor = previousStatusBarColor
-            activity.window.navigationBarColor = previousNavigationBarColor
-            activity.window.decorView.systemUiVisibility = previousSystemUiVisibility
-        }
-
-        dialog.setOnCancelListener {
-            deliverCancellation()
-        }
-        dialog.setOnDismissListener {
-            restorePaywallBars()
-            deliverCancellation()
-        }
-        dialog.setOnShowListener {
-            applyPaywallBars()
-            SdkDialogWindow.apply(
-                dialog.window,
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT,
-                statusBarColor = Color.rgb(238, 244, 255),
-                navigationBarColor = Color.rgb(238, 244, 255),
-            )
-            cancelButton.setOnClickListener {
-                deliverCancellation()
-                dialog.dismiss()
-            }
-            closeButton.setOnClickListener {
-                deliverCancellation()
-                dialog.dismiss()
-            }
+        cancelButton.setOnClickListener { closeOverlay() }
+        closeButton.setOnClickListener { closeOverlay() }
+        content.isFocusableInTouchMode = true
+        content.setOnKeyListener { _, keyCode, event ->
+            if (keyCode == android.view.KeyEvent.KEYCODE_BACK && event.action == android.view.KeyEvent.ACTION_UP) {
+                closeOverlay()
+                true
+            } else false
         }
         runCatching {
-            dialog.show()
+            applyPaywallBars()
+            overlayParent = activity.findViewById(android.R.id.content)
+            overlayParent?.addView(
+                content,
+                ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+            )
+            content.requestFocus()
         }.onFailure {
+            restorePaywallBars()
             deliverResult(failedResult(it.message ?: "Could not open purchase options."))
         }
     }
@@ -342,7 +421,7 @@ internal object PurchaseDialog {
         return googleCurrentFormattedPrice(details, this)
             ?: googleFormattedPrice(details, this)
             ?: formattedConfiguredPrice()
-            ?: "See price in Google Play"
+            ?: "Price unavailable"
     }
 
     private fun actionTitle(
@@ -365,6 +444,31 @@ internal object PurchaseDialog {
             }
         }
         return configured.ifBlank { "Subscribe ${label.lowercase()}" }
+    }
+
+    /** Never expose store diagnostics, product IDs, package names, or admin metadata in the paywall. */
+    private fun safeBillingErrorMessage(result: BillingResult): String = when (result.responseCode) {
+        BillingClient.BillingResponseCode.ITEM_UNAVAILABLE ->
+            "This plan is temporarily unavailable. Please choose another plan or try again later."
+        BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE,
+        BillingClient.BillingResponseCode.SERVICE_DISCONNECTED,
+        BillingClient.BillingResponseCode.NETWORK_ERROR ->
+            "Google Play is temporarily unavailable. Check your connection and try again."
+        BillingClient.BillingResponseCode.BILLING_UNAVAILABLE ->
+            "Purchases are not available on this device right now."
+        BillingClient.BillingResponseCode.DEVELOPER_ERROR ->
+            "This purchase could not be started. Please try again later."
+        else -> "We couldn’t complete the purchase. Please try again."
+    }
+
+    private fun selectedRadioDrawable(activity: Activity, primaryColor: Int): Drawable {
+        val circle = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(primaryColor)
+        }
+        val check = activity.getDrawable(R.drawable.itwing_purchase_radio_check)
+            ?: return circle
+        return android.graphics.drawable.LayerDrawable(arrayOf(circle, check))
     }
 
     private fun openLegal(activity: Activity, kind: String, title: String) {

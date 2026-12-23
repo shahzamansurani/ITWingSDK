@@ -5,6 +5,11 @@
 - Added the approved responsive full-screen paywall with admin-managed copy, benefit rows, recommended-plan selection, localized store pricing, restore/legal actions, and once-per-day eligible foreground presentation.
 - Preserved Google Play product, offer, entitlement, restore, plan-change, and ad suppression behavior while preventing paywall and fullscreen-ad stacking.
 
+## ITWingSDK v1.79
+
+- Published the approved full-screen paywall interaction and visual parity updates.
+- Preserved Google Play billing, restore, entitlement, plan-change, and ad suppression behavior.
+
 ## ITWingSDK v1.71
 
 - Added the approved admin-managed responsive full-screen paywall with once-per-day eligible foreground presentation.

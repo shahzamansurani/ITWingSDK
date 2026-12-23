@@ -8,6 +8,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
@@ -70,7 +72,7 @@ import com.itwingtech.itwingsdk.ads.ITWingRecyclerAdOptions
 import com.itwingtech.itwingsdk.ads.ITWingAdView
 
 object ITWingSDK {
-    const val VERSION: String = "1.78"
+    const val VERSION: String = "1.79"
     private const val BILLING_STARTUP_TIMEOUT_MS = 8_000L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -136,6 +138,7 @@ object ITWingSDK {
     private val readyCallbacks = CopyOnWriteArrayList<(Boolean) -> Unit>()
     private val inlineAdsReadyCallbacks = CopyOnWriteArrayList<(Boolean) -> Unit>()
     private val initListeners = CopyOnWriteArrayList<SDKInitListener>()
+    private val homePaywallWatchers = java.util.WeakHashMap<Activity, ViewTreeObserver.OnGlobalLayoutListener>()
 
     val ads: AdManager = AdManager(
         configProvider = { config },
@@ -179,6 +182,88 @@ object ITWingSDK {
                 name.contains("ITWingFlowSplashActivity") ||
                 name.contains("ITWingFlowOnboardingActivity") ||
                 name.contains("ITWingFlowTermsActivity")
+    }
+
+    /**
+     * Daily paywalls belong to the first usable home/landing screen, never to
+     * startup, education, consent, authentication, or permission flows.
+     * startAppFlow supplies an exact main activity; initialize-only apps use
+     * this conservative activity-name fallback.
+     */
+    private fun isEligiblePaywallHomeActivity(activity: Activity): Boolean {
+        if (isSdkInternalFlowActivity(activity)) return false
+        if (isStartupFlowVisible(activity)) return false
+
+        val target = notificationTargetActivityName?.trim().orEmpty()
+        if (target.isNotBlank()) {
+            return activity.javaClass.name == target || activity.javaClass.simpleName == target
+        }
+
+        val activityName = activity.javaClass.simpleName.lowercase()
+        val excludedTokens = listOf(
+            "splash", "onboard", "welcome", "intro", "tutorial", "walkthrough",
+            "permission", "consent", "alert", "picker", "authorization", "terms", "privacy", "login", "signin",
+            "sign_in", "signup", "sign_up", "register", "auth", "setup", "firstlaunch",
+        )
+        return excludedTokens.none(activityName::contains)
+    }
+
+    /** Detects startup destinations rendered inside a single host Activity. */
+    private fun isStartupFlowVisible(activity: Activity): Boolean {
+        val root = activity.window?.decorView ?: return false
+        val resourceTokens = listOf(
+            "splash", "onboard", "welcome", "intro", "tutorial", "walkthrough",
+            "permission", "consent", "terms", "privacy", "setup", "firstlaunch",
+        )
+        val actionTokens = listOf(
+            "next", "get started", "skip tour", "enable permission", "grant access",
+            "allow access", "complete setup", "continue setup",
+        )
+
+        fun visit(view: View): Boolean {
+            if (!view.isShown) return false
+            val resourceName = if (view.id != View.NO_ID) {
+                runCatching { view.resources.getResourceEntryName(view.id).lowercase() }.getOrDefault("")
+            } else {
+                ""
+            }
+            if (resourceTokens.any(resourceName::contains)) return true
+            if (view is TextView) {
+                val text = view.text?.toString()?.trim()?.lowercase().orEmpty()
+                if (actionTokens.any(text::contains)) return true
+            }
+            if (view is ViewGroup) {
+                for (index in 0 until view.childCount) {
+                    if (visit(view.getChildAt(index))) return true
+                }
+            }
+            return false
+        }
+
+        return visit(root)
+    }
+
+    private fun stopHomePaywallWatcher(activity: Activity) {
+        val listener = homePaywallWatchers.remove(activity) ?: return
+        activity.window?.decorView?.viewTreeObserver?.let { observer ->
+            if (observer.isAlive) observer.removeOnGlobalLayoutListener(listener)
+        }
+    }
+
+    private fun watchForHomePaywall(activity: Activity) {
+        if (homePaywallWatchers.containsKey(activity)) return
+        val decor = activity.window?.decorView ?: return
+        lateinit var listener: ViewTreeObserver.OnGlobalLayoutListener
+        listener = ViewTreeObserver.OnGlobalLayoutListener {
+            if (activity.isFinishing || activity.isDestroyed) {
+                stopHomePaywallWatcher(activity)
+            } else if (isEligiblePaywallHomeActivity(activity)) {
+                stopHomePaywallWatcher(activity)
+                if (::subscriptions.isInitialized) subscriptions.maybeShowDailyPaywall(activity)
+            }
+        }
+        homePaywallWatchers[activity] = listener
+        decor.viewTreeObserver.addOnGlobalLayoutListener(listener)
     }
 
     internal fun currentConfig(): ITWingConfig = config
@@ -2524,7 +2609,7 @@ object ITWingSDK {
                             hostAppActivityReached = true
                             NotificationRuntimeManager.onForegroundActivityAvailable()
                             if (::subscriptions.isInitialized) {
-                                subscriptions.maybeShowDailyPaywall(activity)
+                                scheduleDailyPaywall()
                             }
                         }
                     }
@@ -2581,6 +2666,7 @@ object ITWingSDK {
                 override fun onActivityStopped(
                     activity: Activity
                 ) {
+                    stopHomePaywallWatcher(activity)
                     foregroundActivityCount = (foregroundActivityCount - 1).coerceAtLeast(0)
                     if (foregroundActivityCount == 0) {
                         val durationMs = if (foregroundStartedAtMs > 0L) {
@@ -2663,7 +2749,18 @@ object ITWingSDK {
         if (!::subscriptions.isInitialized) return
         val activity = getActiveActivity() ?: return
         if (isSdkInternalFlowActivity(activity)) return
-        mainHandler.post { subscriptions.maybeShowDailyPaywall(activity) }
+        mainHandler.post {
+            if (activity.isFinishing || activity.isDestroyed) return@post
+            if (isEligiblePaywallHomeActivity(activity)) {
+                stopHomePaywallWatcher(activity)
+                subscriptions.maybeShowDailyPaywall(activity)
+            } else {
+                // A number of apps render splash/onboarding/permissions as
+                // fragments inside the same MainActivity. Keep watching the
+                // visible content until that Activity actually reaches Home.
+                watchForHomePaywall(activity)
+            }
+        }
     }
 
 //    @Volatile

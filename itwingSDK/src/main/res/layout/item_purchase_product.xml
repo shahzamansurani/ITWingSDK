@@ -5,25 +5,25 @@
     android:layout_height="wrap_content"
     android:layout_marginBottom="10dp"
     android:gravity="center_vertical"
-    android:minHeight="66dp"
+    android:minHeight="58dp"
     android:orientation="horizontal"
     android:paddingStart="12dp"
-    android:paddingTop="10dp"
+    android:paddingTop="8dp"
     android:paddingEnd="12dp"
-    android:paddingBottom="10dp">
+    android:paddingBottom="8dp">
 
     <ImageView
         android:id="@+id/itwing_purchase_product_radio"
-        android:layout_width="24dp"
-        android:layout_height="24dp"
-        android:layout_marginEnd="10dp"
+        android:layout_width="22dp"
+        android:layout_height="22dp"
+        android:layout_marginEnd="8dp"
         android:contentDescription="@null"
         android:src="@drawable/itwing_purchase_radio_unselected" />
 
     <LinearLayout
         android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_weight="0.56"
+            android:layout_height="wrap_content"
+            android:layout_weight="0.62"
         android:orientation="vertical">
 
         <LinearLayout
@@ -55,6 +55,8 @@
                 android:textColor="@color/itwing_sdk_primary_text"
                 android:textSize="10sp"
                 android:textStyle="bold"
+                android:maxLines="1"
+                android:ellipsize="end"
                 android:visibility="gone" />
         </LinearLayout>
 
@@ -71,7 +73,7 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
-        android:layout_weight="0.44"
+        android:layout_weight="0.38"
         android:gravity="end"
         android:orientation="vertical">
 
@@ -83,7 +85,7 @@
             android:textColor="@color/itwing_sdk_primary_text"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textSize="14sp"
+            android:textSize="13sp"
             android:textStyle="bold" />
 
         <TextView

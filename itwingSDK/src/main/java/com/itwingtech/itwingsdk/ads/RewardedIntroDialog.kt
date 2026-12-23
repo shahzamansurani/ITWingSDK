@@ -64,6 +64,25 @@ internal object RewardedIntroDialog {
 
             runCatching {
 
+                val hostWindow = activity.window
+                val previousHostStatusBarColor = hostWindow.statusBarColor
+                val previousHostNavigationBarColor = hostWindow.navigationBarColor
+                val previousHostSystemUiVisibility = hostWindow.decorView.systemUiVisibility
+
+                fun applyRewardedSystemBars() {
+                    hostWindow.statusBarColor = Color.rgb(238, 244, 255)
+                    hostWindow.navigationBarColor = Color.WHITE
+                    hostWindow.decorView.systemUiVisibility =
+                        android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+                            android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                }
+
+                fun restoreHostSystemBars() {
+                    hostWindow.statusBarColor = previousHostStatusBarColor
+                    hostWindow.navigationBarColor = previousHostNavigationBarColor
+                    hostWindow.decorView.systemUiVisibility = previousHostSystemUiVisibility
+                }
+
                 val title =
                     (
                         placement.metadata["intro_title"]
@@ -87,7 +106,7 @@ internal object RewardedIntroDialog {
                         )
 
                 val dialog =
-                    Dialog(activity).apply {
+                    Dialog(activity, R.style.ITWingPaywallDialogTheme).apply {
 
                         requestWindowFeature(
                             Window.FEATURE_NO_TITLE
@@ -100,6 +119,29 @@ internal object RewardedIntroDialog {
                         findViewById<android.view.View>(R.id.watchad_root)?.let { root ->
                             SdkDialogTheme.apply(root, activity)
                         }
+
+                        val titleColor = sdkColor(
+                            "dialog_title_color",
+                            fallback = Color.rgb(17, 24, 39),
+                        )
+                        val descriptionColor = sdkColor(
+                            "dialog_description_color",
+                            fallback = Color.rgb(102, 112, 133),
+                        )
+                        val closeColor = sdkColor(
+                            "dialog_close_icon_color",
+                            fallback = descriptionColor,
+                        )
+                        listOf(
+                            R.id.rewarded_benefit_icon_1,
+                            R.id.rewarded_benefit_icon_2,
+                            R.id.rewarded_benefit_icon_3,
+                        ).forEach { id ->
+                            findViewById<TextView>(id)?.setTextColor(primaryColor)
+                        }
+                        findViewById<TextView>(R.id.dialog_header)?.setTextColor(titleColor)
+                        findViewById<TextView>(R.id.dialog_title)?.setTextColor(descriptionColor)
+                        findViewById<TextView>(R.id.btn_close)?.setTextColor(closeColor)
 
                         setCancelable(true)
 
@@ -134,9 +176,9 @@ internal object RewardedIntroDialog {
                         findViewById<MaterialButton?>(
                             R.id.btnSkip
                         )?.apply {
-                            val cancelTextColor = sdkColor("rewarded_cancel_text_color", "dialog_negative_text_color", fallback = primaryColor)
+                            val cancelTextColor = sdkColor("rewarded_cancel_text_color", "dialog_negative_text_color", fallback = descriptionColor)
                             setTextColor(cancelTextColor)
-                            strokeColor = ColorStateList.valueOf(sdkColor("dialog_negative_stroke_color", fallback = ColorUtils.setAlphaComponent(cancelTextColor, 120)))
+                            strokeColor = ColorStateList.valueOf(Color.TRANSPARENT)
                             rippleColor = ColorStateList.valueOf(ColorUtils.setAlphaComponent(cancelTextColor, 28))
                             setOnClickListener {
 
@@ -158,7 +200,7 @@ internal object RewardedIntroDialog {
                                 Color.WHITE
                             }
                             backgroundTintList = ColorStateList.valueOf(acceptColor)
-                            setTextColor(sdkColor("rewarded_accept_text_color", "dialog_positive_text_color", fallback = onPrimary))
+                            setTextColor(onPrimary)
                             rippleColor = ColorStateList.valueOf(ColorUtils.setAlphaComponent(acceptColor, 44))
                             setOnClickListener {
 
@@ -177,6 +219,8 @@ internal object RewardedIntroDialog {
 
                         setOnDismissListener {
 
+                            restoreHostSystemBars()
+
                             if (!callbackCalled) {
                                 callSkipOnce()
                             }
@@ -189,13 +233,20 @@ internal object RewardedIntroDialog {
                 }
 
                 runCatching {
+                    applyRewardedSystemBars()
                     dialog.show()
                     SdkDialogWindow.apply(
                         dialog.window,
                         WindowManager.LayoutParams.MATCH_PARENT,
                         WindowManager.LayoutParams.MATCH_PARENT,
                     )
+                    dialog.window?.statusBarColor = Color.rgb(238, 244, 255)
+                    dialog.window?.navigationBarColor = Color.WHITE
+                    dialog.window?.decorView?.systemUiVisibility =
+                        android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+                            android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
                 }.onFailure {
+                    restoreHostSystemBars()
                     callSkipOnce()
                 }
 

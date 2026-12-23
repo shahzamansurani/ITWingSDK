@@ -1,139 +1,132 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/watchad_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    app:cardBackgroundColor="@color/itwing_sdk_surface"
-    app:cardCornerRadius="0dp"
-    app:cardElevation="0dp"
-    app:strokeWidth="0dp"
-    app:useCompatPadding="false">
+    android:background="@color/itwing_sdk_surface">
 
-    <ScrollView
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:fillViewport="true">
+        android:layout_marginBottom="156dp">
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="120dp"
+            android:background="@drawable/itwing_paywall_hero_bg">
+            <ImageView
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/itwing_paywall_clouds" />
+            <ImageView
+                android:id="@+id/rewarded_intro_icon"
+                android:layout_width="96dp"
+                android:layout_height="84dp"
+                android:layout_gravity="center"
+                android:contentDescription="@null"
+                android:src="@drawable/itwing_paywall_crown" />
+            <TextView
+                android:id="@+id/btn_close"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:layout_gravity="top|end"
+                android:layout_marginTop="8dp"
+                android:layout_marginEnd="16dp"
+                android:background="@drawable/itwing_dialog_close_bg"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:text="×"
+                android:textColor="@color/itwing_sdk_text_primary"
+                android:textSize="24sp" />
+        </FrameLayout>
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:layout_marginTop="120dp"
             android:orientation="vertical"
-            android:paddingStart="24dp"
-            android:paddingTop="22dp"
-            android:paddingEnd="24dp"
-            android:paddingBottom="24dp">
+            android:paddingStart="22dp"
+            android:paddingEnd="22dp">
+        <TextView
+            android:id="@+id/dialog_header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:gravity="center"
+            android:text="Rewarded ad"
+            android:textColor="@color/itwing_sdk_text_primary"
+            android:textSize="26sp"
+            android:textStyle="bold" />
+        <TextView
+            android:id="@+id/dialog_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center"
+            android:text="Watch a short ad to continue and earn your reward."
+            android:textColor="@color/itwing_sdk_text_muted"
+            android:textSize="14sp" />
 
-            <TextView
-                android:id="@+id/btn_close"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:layout_gravity="end"
-                android:background="@drawable/itwing_dialog_close_bg"
-                android:gravity="center"
-                android:text="X"
-                android:textColor="@color/itwing_sdk_text_primary"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-
-            <ImageView
-                android:layout_width="88dp"
-                android:layout_height="88dp"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginTop="34dp"
-                android:contentDescription="@null"
-                android:src="@drawable/itwing_ic_premium"
-                app:tint="@color/itwing_sdk_premium" />
-
-            <TextView
-                android:id="@+id/dialog_header"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
-                android:gravity="center"
-                android:text="@string/rewarded_intro_title"
-                android:textColor="@color/itwing_sdk_text_primary"
-                android:textSize="30sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/dialog_title"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:gravity="center"
-                android:text="@string/watch_video_ad_to_proceed"
-                android:textColor="@color/itwing_sdk_text_muted"
-                android:textSize="15sp" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="28dp"
-                android:orientation="vertical">
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:paddingVertical="8dp"
-                    android:text="✓  Watch a short ad to continue"
-                    android:textColor="@color/itwing_sdk_text_primary"
-                    android:textSize="15sp" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:paddingVertical="8dp"
-                    android:text="✓  Your reward is granted only after completion"
-                    android:textColor="@color/itwing_sdk_text_primary"
-                    android:textSize="15sp" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:paddingVertical="8dp"
-                    android:text="✓  No purchase is required"
-                    android:textColor="@color/itwing_sdk_text_primary"
-                    android:textSize="15sp" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:orientation="vertical">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingVertical="5dp">
+                <TextView android:id="@+id/rewarded_benefit_icon_1" android:layout_width="34dp" android:layout_height="34dp" android:background="@drawable/itwing_benefit_icon_bg" android:gravity="center" android:text="✓" android:textColor="@color/itwing_sdk_primary_text" android:textSize="16sp" />
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:paddingStart="12dp" android:text="Watch a short ad to continue" android:textColor="@color/itwing_sdk_text_primary" android:textSize="14sp" />
             </LinearLayout>
-
-            <Space
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_watch"
-                style="@style/ITWingPrimaryMaterialCTA"
-                android:layout_width="match_parent"
-                android:layout_height="54dp"
-                android:layout_marginTop="24dp"
-                android:text="@string/watch_ad"
-                android:textAllCaps="false"
-                android:textColor="@android:color/white"
-                android:textStyle="bold"
-                app:cornerRadius="@dimen/itwing_primary_cta_corner_radius" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnSkip"
-                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:layout_marginTop="10dp"
-                android:text="@string/skip"
-                android:textAllCaps="false"
-                android:textStyle="bold"
-                app:cornerRadius="@dimen/itwing_primary_cta_corner_radius"
-                app:strokeWidth="1dp" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
-                android:gravity="center"
-                android:text="Rewarded ads are optional"
-                android:textColor="@color/itwing_sdk_text_muted"
-                android:textSize="12sp" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingVertical="5dp">
+                <TextView android:id="@+id/rewarded_benefit_icon_2" android:layout_width="34dp" android:layout_height="34dp" android:background="@drawable/itwing_benefit_icon_bg" android:gravity="center" android:text="✓" android:textColor="@color/itwing_sdk_primary_text" android:textSize="16sp" />
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:paddingStart="12dp" android:text="Your reward is granted after completion" android:textColor="@color/itwing_sdk_text_primary" android:textSize="14sp" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingVertical="5dp">
+                <TextView android:id="@+id/rewarded_benefit_icon_3" android:layout_width="34dp" android:layout_height="34dp" android:background="@drawable/itwing_benefit_icon_bg" android:gravity="center" android:text="✓" android:textColor="@color/itwing_sdk_primary_text" android:textSize="16sp" />
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:paddingStart="12dp" android:text="No purchase is required" android:textColor="@color/itwing_sdk_text_primary" android:textSize="14sp" />
+            </LinearLayout>
         </LinearLayout>
-    </ScrollView>
-</com.google.android.material.card.MaterialCardView>
+        </LinearLayout>
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="156dp"
+        android:layout_gravity="bottom"
+        android:background="@color/itwing_sdk_surface"
+        android:elevation="6dp"
+        android:orientation="vertical"
+        android:paddingStart="22dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="22dp"
+        android:paddingBottom="10dp">
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_watch"
+            style="@style/ITWingPrimaryMaterialCTA"
+            android:layout_width="match_parent"
+            android:layout_height="54dp"
+            android:text="Watch ad"
+            android:textAllCaps="false"
+            android:textStyle="bold"
+            app:cornerRadius="@dimen/itwing_primary_cta_corner_radius" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnSkip"
+            style="@style/Widget.MaterialComponents.Button.TextButton"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:layout_marginTop="2dp"
+            android:text="Not now"
+            android:textAllCaps="false"
+            android:textStyle="bold"
+            app:cornerRadius="@dimen/itwing_primary_cta_corner_radius" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:text="Rewarded ads are optional"
+            android:textColor="@color/itwing_sdk_text_muted"
+            android:textSize="11sp" />
+    </LinearLayout>
+</FrameLayout>

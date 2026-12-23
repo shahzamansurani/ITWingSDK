@@ -46,6 +46,7 @@ class SubscriptionManager(
     private val pendingPurchaseCallbacks = ConcurrentHashMap<String, CopyOnWriteArrayList<(BillingResult) -> Unit>>()
     private val readyCallbacks = CopyOnWriteArrayList<() -> Unit>()
     private val dialogInFlight = AtomicBoolean(false)
+    private val dailyPaywallScheduled = AtomicBoolean(false)
     @Volatile
     private var lastBillingMessage: String? = null
     @Volatile
@@ -355,23 +356,25 @@ class SubscriptionManager(
 
             runCatching {
                 markDailyPaywallShown(activity)
-                PurchaseDialog.show(
-                    activity = activity,
-                    products = products,
-                    primaryColor = purchasePrimaryColor(),
-                    detailsProvider = { product ->
-                        productDetails[productKey(product.productId.trim(), product.billingProductType())]
-                            ?: productDetails[product.productId.trim()]
-                    },
-                    ownedProductIds = ownedProductIds(),
-                    currentSubscription = currentSubscription(),
-                    paywall = configProvider().subscriptions.paywall,
-                    launcher = { product, result -> launchConfiguredPurchaseWhenReady(activity, product, result) },
-                    restore = { callback -> restorePurchases(callback) },
-                    onResult = { result ->
-                        dialogInFlight.set(false)
-                        onResult(result)
-                    },
+                PurchaseActivityHost.launch(
+                    host = activity,
+                    request = PurchaseActivityHost.Request(
+                        products = products,
+                        primaryColor = purchasePrimaryColor(),
+                        detailsProvider = { product ->
+                            productDetails[productKey(product.productId.trim(), product.billingProductType())]
+                                ?: productDetails[product.productId.trim()]
+                        },
+                        ownedProductIds = ownedProductIds(),
+                        currentSubscription = currentSubscription(),
+                        paywall = configProvider().subscriptions.paywall,
+                        launcher = { product, result -> launchConfiguredPurchaseWhenReady(activity, product, result) },
+                        restore = { callback -> restorePurchases(callback) },
+                        onResult = { result ->
+                            dialogInFlight.set(false)
+                            onResult(result)
+                        },
+                    ),
                 )
             }.onFailure { error ->
                 dialogInFlight.set(false)
@@ -396,18 +399,58 @@ class SubscriptionManager(
             activity.javaClass.name != targetActivity &&
             activity.javaClass.simpleName != targetActivity
         ) return
-        if (activity.isFinishing || activity.isDestroyed || products().none { it.isGooglePlayStore() && it.productId.isNotBlank() }) return
+        if (activity.isFinishing || activity.isDestroyed) return
+        if (!activity.hasWindowFocus()) {
+            if (dailyPaywallScheduled.compareAndSet(false, true)) {
+                mainHandler.postDelayed({
+                    dailyPaywallScheduled.set(false)
+                    if (!activity.isFinishing && !activity.isDestroyed) {
+                        maybeShowDailyPaywall(activity)
+                    }
+                }, 500L)
+            }
+            return
+        }
+        if (products().none { it.isGooglePlayStore() && it.productId.isNotBlank() }) return
         if (dialogInFlight.get() || FullscreenAdState.isActive() || FullscreenAdState.wasRecentlyEnded()) return
         val preferences = activity.getSharedPreferences("itwing_sdk_paywall", Activity.MODE_PRIVATE)
         val today = LocalDate.now().toString()
         if (preferences.getString("last_daily_paywall", null) == today) return
+        if (!dailyPaywallScheduled.compareAndSet(false, true)) return
         mainHandler.postDelayed({
-            if (!activity.isFinishing && !activity.isDestroyed && !FullscreenAdState.isActive() && !FullscreenAdState.wasRecentlyEnded()) {
-                preferences.edit().putString("last_daily_paywall", today).apply()
+            dailyPaywallScheduled.set(false)
+            val latestPaywall = configProvider().subscriptions.paywall
+            val stillEligible = latestPaywall.enabled &&
+                latestPaywall.dailyAutoShow &&
+                !isAdFree() &&
+                !activity.isFinishing &&
+                !activity.isDestroyed &&
+                activity.hasWindowFocus() &&
+                !dialogInFlight.get() &&
+                !FullscreenAdState.isActive() &&
+                !FullscreenAdState.wasRecentlyEnded() &&
+                products().any { it.isGooglePlayStore() && it.productId.isNotBlank() } &&
+                preferences.getString("last_daily_paywall", null) != today
+            if (stillEligible) {
                 showPurchaseDialog(activity)
+                // Consume the day only after the request was accepted. If an ad,
+                // lifecycle transition, or billing setup blocks the request, the
+                // next foreground event can safely retry it.
+                if (dialogInFlight.get()) {
+                    preferences.edit().putString("last_daily_paywall", today).apply()
+                }
+            } else if (!activity.isFinishing && !activity.isDestroyed && !activity.hasWindowFocus()) {
+                mainHandler.postDelayed({ maybeShowDailyPaywall(activity) }, 500L)
+            } else if (!activity.isFinishing && !activity.isDestroyed && FullscreenAdState.wasRecentlyEnded()) {
+                // Ad cleanup is intentionally asynchronous. Retry once the
+                // ad-owned window has released instead of silently losing the day.
+                mainHandler.postDelayed({ maybeShowDailyPaywall(activity) }, 3_000L)
             }
-        }, paywall.dailyShowDelaySeconds.coerceIn(0, 30) * 1000L)
+        }, latestDelaySeconds(paywall) * 1000L)
     }
+
+    private fun latestDelaySeconds(paywall: PaywallConfig): Long =
+        paywall.dailyShowDelaySeconds.coerceIn(0, 30).toLong()
 
     private fun markDailyPaywallShown(activity: Activity) {
         activity.getSharedPreferences("itwing_sdk_paywall", Activity.MODE_PRIVATE)

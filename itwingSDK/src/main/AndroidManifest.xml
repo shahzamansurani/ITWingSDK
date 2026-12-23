@@ -23,6 +23,12 @@
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize"
             android:exported="false"
             android:screenOrientation="portrait" />
+        <activity
+            android:name=".billing.ITWingPurchaseActivity"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize"
+            android:theme="@style/ITWingPaywallActivityTheme"
+            android:exported="false"
+            android:screenOrientation="portrait" />
 
         <service
             android:name=".notifications.ITWingFirebaseMessagingService"

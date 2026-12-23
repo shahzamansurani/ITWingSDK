@@ -26,7 +26,7 @@
             android:id="@+id/itwing_purchase_scroll"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:layout_marginBottom="142dp"
+            android:layout_marginBottom="120dp"
             android:fillViewport="false"
             android:clipToPadding="false">
 
@@ -42,7 +42,7 @@
 
                 <FrameLayout
                     android:layout_width="match_parent"
-                    android:layout_height="156dp"
+                    android:layout_height="120dp"
                     android:background="@drawable/itwing_paywall_hero_bg">
 
                     <ImageView
@@ -55,8 +55,8 @@
 
                     <ImageView
                         android:id="@+id/itwing_purchase_hero"
-                        android:layout_width="126dp"
-                        android:layout_height="110dp"
+                        android:layout_width="96dp"
+                        android:layout_height="84dp"
                         android:layout_gravity="center"
                         android:contentDescription="@null"
                         android:src="@drawable/itwing_paywall_crown"
@@ -67,6 +67,7 @@
                         android:layout_width="38dp"
                         android:layout_height="38dp"
                         android:layout_gravity="top|end"
+                        android:layout_marginEnd="16dp"
                         android:background="@drawable/itwing_dialog_close_bg"
                         android:contentDescription="@android:string/cancel"
                         android:padding="10dp"
@@ -95,13 +96,13 @@
                     android:id="@+id/itwing_purchase_title"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
+                    android:layout_marginTop="8dp"
                     android:layout_marginStart="22dp"
                     android:layout_marginEnd="22dp"
                     android:gravity="center"
                     android:text="Go Premium"
                     android:textColor="@color/itwing_sdk_text_primary"
-                    android:textSize="30sp"
+                    android:textSize="26sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -112,7 +113,7 @@
                     android:layout_marginStart="22dp"
                     android:layout_marginEnd="22dp"
                     android:paddingTop="4dp"
-                    android:paddingBottom="14dp"
+                    android:paddingBottom="8dp"
                     android:text="Unlock the full premium experience"
                     android:textColor="@color/itwing_sdk_text_muted"
                     android:textSize="14sp" />
@@ -121,7 +122,7 @@
                     android:id="@+id/itwing_purchase_benefits"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
+                    android:layout_marginTop="0dp"
                     android:layout_marginStart="22dp"
                     android:layout_marginEnd="22dp"
                     android:orientation="vertical" />
@@ -130,7 +131,7 @@
                     android:id="@+id/itwing_purchase_plan_label"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
+                    android:layout_marginTop="10dp"
                     android:layout_marginStart="22dp"
                     android:layout_marginEnd="22dp"
                     android:text="Choose your plan"
@@ -142,7 +143,7 @@
                     android:id="@+id/itwing_purchase_products"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginTop="6dp"
                     android:layout_marginStart="22dp"
                     android:layout_marginEnd="22dp"
                     android:orientation="vertical" />
@@ -151,25 +152,12 @@
                     android:id="@+id/itwing_purchase_renewal_note"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
+                    android:layout_marginTop="8dp"
                     android:layout_marginStart="22dp"
                     android:layout_marginEnd="22dp"
                     android:gravity="center"
                     android:textColor="@color/itwing_sdk_text_muted"
                     android:textSize="12sp" />
-
-                <TextView
-                    android:id="@+id/itwing_purchase_status"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:layout_marginStart="22dp"
-                    android:layout_marginEnd="22dp"
-                    android:background="@drawable/itwing_purchase_card_bg"
-                    android:padding="10dp"
-                    android:textColor="@color/itwing_sdk_text_muted"
-                    android:textSize="12sp"
-                    android:visibility="gone" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/itwing_purchase_cancel"
@@ -183,35 +171,41 @@
         <LinearLayout
             android:id="@+id/itwing_purchase_footer"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="120dp"
             android:layout_gravity="bottom"
             android:background="@color/itwing_sdk_surface"
             android:elevation="6dp"
             android:orientation="vertical"
             android:paddingStart="22dp"
-            android:paddingTop="8dp"
+            android:paddingTop="6dp"
             android:paddingEnd="22dp"
-            android:paddingBottom="12dp">
+            android:paddingBottom="8dp">
 
-            <ProgressBar
-                android:id="@+id/itwing_purchase_progress"
-                style="?android:attr/progressBarStyleSmall"
-                android:layout_width="wrap_content"
-                android:layout_height="24dp"
-                android:layout_gravity="center_horizontal"
-                android:indeterminate="true"
-                android:visibility="gone" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/itwing_purchase_continue"
-                style="@style/ITWingPrimaryMaterialCTA"
+            <FrameLayout
                 android:layout_width="match_parent"
-                android:layout_height="54dp"
-                android:text="Subscribe yearly"
-                android:textAllCaps="false"
-                android:textSize="16sp"
-                android:textStyle="bold"
-                app:cornerRadius="@dimen/itwing_primary_cta_corner_radius" />
+                android:layout_height="54dp">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/itwing_purchase_continue"
+                    style="@style/ITWingPrimaryMaterialCTA"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:text="Subscribe yearly"
+                    android:textAllCaps="false"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    app:cornerRadius="@dimen/itwing_primary_cta_corner_radius" />
+
+                <ProgressBar
+                    android:id="@+id/itwing_purchase_progress"
+                    style="?android:attr/progressBarStyleSmall"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center_vertical|start"
+                    android:layout_marginStart="18dp"
+                    android:indeterminate="true"
+                    android:visibility="gone" />
+            </FrameLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -232,6 +226,16 @@
                     android:textSize="12sp"
                     android:clickable="true"
                     android:focusable="true" />
+
+                <ProgressBar
+                    android:id="@+id/itwing_purchase_restore_progress"
+                    style="?android:attr/progressBarStyleSmall"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_gravity="center_vertical"
+                    android:layout_marginStart="6dp"
+                    android:indeterminate="true"
+                    android:visibility="gone" />
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -276,4 +280,20 @@
         </LinearLayout>
         </FrameLayout>
     </com.google.android.material.card.MaterialCardView>
+
+    <TextView
+        android:id="@+id/itwing_purchase_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:layout_marginStart="22dp"
+        android:layout_marginEnd="22dp"
+        android:layout_marginBottom="128dp"
+        android:background="@drawable/itwing_purchase_card_bg"
+        android:padding="10dp"
+        android:textColor="@color/itwing_sdk_text_muted"
+        android:textSize="12sp"
+        android:maxLines="2"
+        android:ellipsize="end"
+        android:visibility="gone" />
 </FrameLayout>
