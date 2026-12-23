@@ -262,13 +262,31 @@ internal object PurchaseDialog {
             .setView(content)
             .create()
 
+        val previousStatusBarColor = activity.window.statusBarColor
+        val previousNavigationBarColor = activity.window.navigationBarColor
+        val previousSystemUiVisibility = activity.window.decorView.systemUiVisibility
+        fun applyPaywallBars() {
+            activity.window.statusBarColor = Color.rgb(238, 244, 255)
+            activity.window.navigationBarColor = Color.rgb(238, 244, 255)
+            activity.window.decorView.systemUiVisibility = previousSystemUiVisibility or
+                android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+                android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        }
+        fun restorePaywallBars() {
+            activity.window.statusBarColor = previousStatusBarColor
+            activity.window.navigationBarColor = previousNavigationBarColor
+            activity.window.decorView.systemUiVisibility = previousSystemUiVisibility
+        }
+
         dialog.setOnCancelListener {
             deliverCancellation()
         }
         dialog.setOnDismissListener {
+            restorePaywallBars()
             deliverCancellation()
         }
         dialog.setOnShowListener {
+            applyPaywallBars()
             SdkDialogWindow.apply(
                 dialog.window,
                 WindowManager.LayoutParams.MATCH_PARENT,
