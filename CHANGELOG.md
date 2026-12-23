@@ -10,6 +10,10 @@
 - Published the approved full-screen paywall interaction and visual parity updates.
 - Preserved Google Play billing, restore, entitlement, plan-change, and ad suppression behavior.
 
+## ITWingSDK v1.80
+
+- Corrected the release package to include the selected-plan radio check drawable.
+
 ## ITWingSDK v1.71
 
 - Added the approved admin-managed responsive full-screen paywall with once-per-day eligible foreground presentation.
