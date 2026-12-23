@@ -4,18 +4,15 @@
     android:id="@+id/itwing_purchase_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#EEF4FF">
+    android:background="@color/itwing_sdk_surface">
 
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/itwing_purchase_surface"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_marginStart="24dp"
-        android:layout_marginTop="40dp"
-        android:layout_marginEnd="24dp"
-        android:layout_marginBottom="24dp"
+        android:layout_margin="0dp"
         app:cardBackgroundColor="@color/itwing_sdk_surface"
-        app:cardCornerRadius="28dp"
+        app:cardCornerRadius="0dp"
         app:cardElevation="0dp"
         app:cardPreventCornerOverlap="false"
         app:useCompatPadding="false"
