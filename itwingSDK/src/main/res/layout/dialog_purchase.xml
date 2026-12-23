@@ -33,15 +33,23 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:paddingStart="22dp"
-                android:paddingTop="18dp"
-                android:paddingEnd="22dp"
+                android:paddingStart="0dp"
+                android:paddingTop="0dp"
+                android:paddingEnd="0dp"
                 android:paddingBottom="14dp">
 
                 <FrameLayout
                     android:layout_width="match_parent"
                     android:layout_height="156dp"
                     android:background="@drawable/itwing_paywall_hero_bg">
+
+                    <ImageView
+                        android:id="@+id/itwing_purchase_clouds"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:contentDescription="@null"
+                        android:scaleType="fitXY"
+                        android:src="@drawable/itwing_paywall_clouds" />
 
                     <ImageView
                         android:id="@+id/itwing_purchase_hero"
@@ -86,6 +94,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
+                    android:layout_marginStart="22dp"
+                    android:layout_marginEnd="22dp"
                     android:gravity="center"
                     android:text="Go Premium"
                     android:textColor="@color/itwing_sdk_text_primary"
@@ -97,6 +107,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center"
+                    android:layout_marginStart="22dp"
+                    android:layout_marginEnd="22dp"
                     android:paddingTop="4dp"
                     android:paddingBottom="14dp"
                     android:text="Unlock the full premium experience"
@@ -108,6 +120,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
+                    android:layout_marginStart="22dp"
+                    android:layout_marginEnd="22dp"
                     android:orientation="vertical" />
 
                 <TextView
@@ -115,6 +129,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
+                    android:layout_marginStart="22dp"
+                    android:layout_marginEnd="22dp"
                     android:text="Choose your plan"
                     android:textColor="@color/itwing_sdk_text_primary"
                     android:textSize="16sp"
@@ -125,6 +141,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
+                    android:layout_marginStart="22dp"
+                    android:layout_marginEnd="22dp"
                     android:orientation="vertical" />
 
                 <TextView
@@ -132,6 +150,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
+                    android:layout_marginStart="22dp"
+                    android:layout_marginEnd="22dp"
                     android:gravity="center"
                     android:textColor="@color/itwing_sdk_text_muted"
                     android:textSize="12sp" />
@@ -141,6 +161,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
+                    android:layout_marginStart="22dp"
+                    android:layout_marginEnd="22dp"
                     android:background="@drawable/itwing_purchase_card_bg"
                     android:padding="10dp"
                     android:textColor="@color/itwing_sdk_text_muted"
@@ -153,6 +175,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="54dp"
                     android:layout_marginTop="12dp"
+                    android:layout_marginStart="22dp"
+                    android:layout_marginEnd="22dp"
                     android:text="Continue"
                     android:textAllCaps="false"
                     android:textSize="16sp"
@@ -163,6 +187,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
+                    android:layout_marginStart="22dp"
+                    android:layout_marginEnd="22dp"
                     android:gravity="center"
                     android:orientation="horizontal">
 

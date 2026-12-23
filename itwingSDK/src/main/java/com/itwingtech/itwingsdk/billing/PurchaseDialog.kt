@@ -269,7 +269,13 @@ internal object PurchaseDialog {
             deliverCancellation()
         }
         dialog.setOnShowListener {
-            SdkDialogWindow.apply(dialog.window, WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
+            SdkDialogWindow.apply(
+                dialog.window,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                statusBarColor = Color.rgb(238, 244, 255),
+                navigationBarColor = Color.rgb(238, 244, 255),
+            )
             cancelButton.setOnClickListener {
                 deliverCancellation()
                 dialog.dismiss()
