@@ -17,6 +17,7 @@ import com.itwingtech.itwingsdk.core.StartupTrace
 import com.itwingtech.itwingsdk.core.MediaLibraryConfig
 import com.itwingtech.itwingsdk.core.MediaPlacementConfig
 import com.itwingtech.itwingsdk.core.NotificationConfig
+import com.itwingtech.itwingsdk.core.PaywallConfig
 import com.itwingtech.itwingsdk.core.SubscriptionConfig
 import com.itwingtech.itwingsdk.core.SubscriptionProductConfig
 import com.itwingtech.itwingsdk.core.WallpaperConfig
@@ -550,6 +551,7 @@ class ConfigRepository(
                             ?: "/subscriptions/verify",
                         restoreEndpoint = subscriptions?.optString("restore_endpoint", "/subscriptions/restore")
                             ?: "/subscriptions/restore",
+                        paywall = parsePaywall(subscriptions),
                         products = parseSubscriptionProducts(subscriptions),
                     ),
                     firebase = FirebaseConfig(
@@ -826,6 +828,24 @@ class ConfigRepository(
                 metadata = item.optJSONObject("metadata")?.toMap() ?: emptyMap(),
             )
         }
+    }
+
+    private fun parsePaywall(subscriptions: JSONObject?): PaywallConfig {
+        val item = subscriptions?.optJSONObject("paywall") ?: return PaywallConfig()
+        val benefitArray = item.optJSONArray("benefits")
+        val benefits = if (benefitArray == null) emptyList() else (0 until benefitArray.length())
+            .mapNotNull { benefitArray.optString(it).trim().takeIf(String::isNotBlank) }
+            .take(5)
+        return PaywallConfig(
+            enabled = item.optBoolean("enabled", true),
+            dailyAutoShow = item.optBoolean("daily_auto_show", true),
+            headline = item.optCleanString("headline") ?: "Go Premium",
+            subtitle = item.optCleanString("subtitle") ?: "Unlock the full premium experience",
+            ctaLabel = item.optCleanString("cta_label") ?: "Continue",
+            restoreLabel = item.optCleanString("restore_label") ?: "Restore purchases",
+            benefits = benefits.ifEmpty { PaywallConfig().benefits },
+            defaultProductId = item.optCleanString("default_product_id"),
+        )
     }
 
     private fun JSONObject.optCleanString(name: String): String? {

@@ -20,6 +20,7 @@
     <color name="itwing_sdk_shimmer_base">#E5E7EB</color>
     <color name="itwing_sdk_shimmer_highlight">#F1F5F9</color>
     <color name="itwing_sdk_premium">#7C3AED</color>
+    <color name="itwing_sdk_primary_text">#2563EB</color>
     <color name="itwing_sdk_wallpaper_premium">#FFB020</color>
     <color name="red">#FF1100</color>
 </resources>

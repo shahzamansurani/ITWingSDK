@@ -200,7 +200,23 @@ data class SubscriptionConfig(
     val enabled: Boolean = false,
     val verifyEndpoint: String = "/subscriptions/verify",
     val restoreEndpoint: String = "/subscriptions/restore",
+    val paywall: PaywallConfig = PaywallConfig(),
     val products: List<SubscriptionProductConfig> = emptyList(),
+)
+
+data class PaywallConfig(
+    val enabled: Boolean = true,
+    val dailyAutoShow: Boolean = true,
+    val headline: String = "Go Premium",
+    val subtitle: String = "Unlock the full premium experience",
+    val ctaLabel: String = "Continue",
+    val restoreLabel: String = "Restore purchases",
+    val benefits: List<String> = listOf(
+        "No banners or full-screen ads",
+        "Unlock all premium features",
+        "Restore purchases on a new device",
+    ),
+    val defaultProductId: String? = null,
 )
 
 data class SubscriptionProductConfig(

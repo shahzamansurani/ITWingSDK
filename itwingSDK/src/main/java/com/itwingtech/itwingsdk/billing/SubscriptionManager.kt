@@ -18,6 +18,8 @@ import com.itwingtech.itwingsdk.core.ITWingConfig
 import com.itwingtech.itwingsdk.analytics.SDKTelemetry
 import com.itwingtech.itwingsdk.core.SubscriptionProductConfig
 import com.itwingtech.itwingsdk.core.SubscriptionPlanInfo
+import com.itwingtech.itwingsdk.core.PaywallConfig
+import com.itwingtech.itwingsdk.ads.FullscreenAdState
 import com.itwingtech.itwingsdk.data.ConfigRepository
 import android.os.Handler
 import android.os.Looper
@@ -28,6 +30,7 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ConcurrentHashMap
+import java.time.LocalDate
 
 class SubscriptionManager(
     private val configProvider: () -> ITWingConfig,
@@ -42,6 +45,7 @@ class SubscriptionManager(
     private val pendingProductSelections = ConcurrentHashMap<String, SubscriptionProductConfig>()
     private val pendingPurchaseCallbacks = ConcurrentHashMap<String, CopyOnWriteArrayList<(BillingResult) -> Unit>>()
     private val readyCallbacks = CopyOnWriteArrayList<() -> Unit>()
+    private val dialogInFlight = AtomicBoolean(false)
     @Volatile
     private var lastBillingMessage: String? = null
     @Volatile
@@ -312,10 +316,12 @@ class SubscriptionManager(
     }
 
     fun showPurchaseDialog(activity: Activity, onResult: (BillingResult) -> Unit = {}) {
+        if (!dialogInFlight.compareAndSet(false, true)) return
         val products = products().filter { it.isGooglePlayStore() && it.productId.isNotBlank() }
         SDKTelemetry.track("purchase_dialog_shown", mapOf("product_count" to products.size))
 
         if (activity.isFinishing || activity.isDestroyed) {
+            dialogInFlight.set(false)
             onResult(
                 failedResult(
                     BillingClient.BillingResponseCode.ERROR,
@@ -326,6 +332,7 @@ class SubscriptionManager(
         }
 
         if (products.isEmpty()) {
+            dialogInFlight.set(false)
             onResult(
                 failedResult(
                     BillingClient.BillingResponseCode.ITEM_UNAVAILABLE,
@@ -347,6 +354,7 @@ class SubscriptionManager(
             }
 
             runCatching {
+                markDailyPaywallShown(activity)
                 PurchaseDialog.show(
                     activity = activity,
                     products = products,
@@ -357,11 +365,16 @@ class SubscriptionManager(
                     },
                     ownedProductIds = ownedProductIds(),
                     currentSubscription = currentSubscription(),
+                    paywall = configProvider().subscriptions.paywall,
                     launcher = { product, result -> launchConfiguredPurchaseWhenReady(activity, product, result) },
                     restore = { callback -> restorePurchases(callback) },
-                    onResult = onResult,
+                    onResult = { result ->
+                        dialogInFlight.set(false)
+                        onResult(result)
+                    },
                 )
             }.onFailure { error ->
+                dialogInFlight.set(false)
                 onResult(
                     failedResult(
                         BillingClient.BillingResponseCode.ERROR,
@@ -372,6 +385,30 @@ class SubscriptionManager(
         }
 
         connect(activity) { restorePurchases { renderDialog() } }
+    }
+
+    /** Presents the configured soft paywall once per local calendar day on an eligible host activity. */
+    fun maybeShowDailyPaywall(activity: Activity) {
+        val paywall = configProvider().subscriptions.paywall
+        if (!paywall.enabled || !paywall.dailyAutoShow || isAdFree()) return
+        if (activity.isFinishing || activity.isDestroyed || products().none { it.isGooglePlayStore() && it.productId.isNotBlank() }) return
+        if (dialogInFlight.get() || FullscreenAdState.isActive() || FullscreenAdState.wasRecentlyEnded()) return
+        val preferences = activity.getSharedPreferences("itwing_sdk_paywall", Activity.MODE_PRIVATE)
+        val today = LocalDate.now().toString()
+        if (preferences.getString("last_daily_paywall", null) == today) return
+        mainHandler.postDelayed({
+            if (!activity.isFinishing && !activity.isDestroyed && !FullscreenAdState.isActive() && !FullscreenAdState.wasRecentlyEnded()) {
+                preferences.edit().putString("last_daily_paywall", today).apply()
+                showPurchaseDialog(activity)
+            }
+        }, 450L)
+    }
+
+    private fun markDailyPaywallShown(activity: Activity) {
+        activity.getSharedPreferences("itwing_sdk_paywall", Activity.MODE_PRIVATE)
+            .edit()
+            .putString("last_daily_paywall", LocalDate.now().toString())
+            .apply()
     }
 
     fun isAdFree(): Boolean = repositoryProvider()?.isAdFreeEntitled() == true

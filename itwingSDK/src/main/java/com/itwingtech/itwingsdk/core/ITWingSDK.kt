@@ -70,7 +70,7 @@ import com.itwingtech.itwingsdk.ads.ITWingRecyclerAdOptions
 import com.itwingtech.itwingsdk.ads.ITWingAdView
 
 object ITWingSDK {
-    const val VERSION: String = "1.70"
+    const val VERSION: String = "1.71"
     private const val BILLING_STARTUP_TIMEOUT_MS = 8_000L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -2521,6 +2521,9 @@ object ITWingSDK {
                         if (target.isNullOrBlank() || activity.javaClass.name == target) {
                             hostAppActivityReached = true
                             NotificationRuntimeManager.onForegroundActivityAvailable()
+                            if (::subscriptions.isInitialized) {
+                                subscriptions.maybeShowDailyPaywall(activity)
+                            }
                         }
                     }
 

@@ -5,8 +5,8 @@
     android:layout_height="wrap_content"
     android:theme="@style/ITWingAdCardTheme"
     app:cardBackgroundColor="@color/itwing_sdk_surface"
-    app:cardCornerRadius="@dimen/_10sdp"
-    app:cardElevation="5dp"
+    app:cardCornerRadius="0dp"
+    app:cardElevation="0dp"
     app:cardPreventCornerOverlap="false"
     app:useCompatPadding="true"
     app:strokeColor="@color/itwing_sdk_stroke"
@@ -24,31 +24,45 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="10dp">
+        android:paddingStart="22dp"
+        android:paddingTop="16dp"
+        android:paddingEnd="22dp"
+        android:paddingBottom="16dp">
 
         <ImageButton
             android:id="@+id/itwing_purchase_close"
             android:layout_width="36dp"
             android:layout_height="36dp"
             android:layout_gravity="end"
-            android:background="@drawable/itwing_purchase_card_bg"
+            android:background="@android:color/transparent"
             android:contentDescription="@android:string/cancel"
             android:padding="9dp"
             android:src="@drawable/itwing_ic_close"
             app:tint="@color/itwing_sdk_text_primary" />
 
+        <ImageView
+            android:id="@+id/itwing_purchase_hero"
+            android:layout_width="88dp"
+            android:layout_height="88dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="4dp"
+            android:contentDescription="@null"
+            android:src="@drawable/itwing_ic_premium"
+            app:tint="@color/itwing_sdk_premium" />
+
         <TextView
             android:id="@+id/itwing_purchase_badge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="@drawable/itwing_purchase_card_bg"
+            android:layout_gravity="center_horizontal"
+            android:background="@drawable/itwing_purchase_offer_bg"
             android:paddingStart="12dp"
             android:paddingTop="6dp"
             android:paddingEnd="12dp"
             android:paddingBottom="6dp"
             android:text="Premium"
             android:textAllCaps="false"
-            android:textColor="@color/itwing_sdk_text_primary"
+            android:textColor="@color/itwing_sdk_primary_text"
             android:textSize="12sp"
             android:textStyle="bold" />
 
@@ -56,21 +70,30 @@
             android:id="@+id/itwing_purchase_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:paddingTop="12dp"
+            android:gravity="center"
+            android:paddingTop="10dp"
             android:text="Upgrade your app"
             android:textColor="@color/itwing_sdk_text_primary"
-            android:textSize="21sp"
+            android:textSize="30sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/itwing_purchase_subtitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:gravity="center"
             android:paddingTop="6dp"
-            android:paddingBottom="16dp"
+            android:paddingBottom="12dp"
             android:text="Plans and prices are loaded from Google Play and controlled from ITWing admin."
             android:textColor="@color/itwing_sdk_text_muted"
             android:textSize="13sp" />
+
+        <LinearLayout
+            android:id="@+id/itwing_purchase_benefits"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:orientation="vertical" />
 
         <LinearLayout
             android:id="@+id/itwing_purchase_products"
@@ -88,6 +111,18 @@
             android:textColor="@color/itwing_sdk_text_muted"
             android:textSize="12sp"
             android:visibility="gone" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/itwing_purchase_continue"
+            style="@style/ITWingPrimaryMaterialCTA"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="8dp"
+            android:text="Continue"
+            android:textAllCaps="false"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            app:cornerRadius="@dimen/itwing_primary_cta_corner_radius" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/itwing_purchase_restore"
