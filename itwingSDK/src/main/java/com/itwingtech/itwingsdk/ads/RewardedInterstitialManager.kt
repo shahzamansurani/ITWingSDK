@@ -7,7 +7,10 @@ import android.os.SystemClock
 import com.google.android.libraries.ads.mobile.sdk.common.AdRequest
 import com.google.android.libraries.ads.mobile.sdk.common.AdValue
 import com.google.android.libraries.ads.mobile.sdk.common.FullScreenContentError
+import com.google.android.libraries.ads.mobile.sdk.common.LoadAdError
 import com.google.android.libraries.ads.mobile.sdk.common.PreloadConfiguration
+import com.google.android.libraries.ads.mobile.sdk.common.PreloadCallback
+import com.google.android.libraries.ads.mobile.sdk.common.ResponseInfo
 import com.google.android.libraries.ads.mobile.sdk.rewardedinterstitial.RewardedInterstitialAd
 import com.google.android.libraries.ads.mobile.sdk.rewardedinterstitial.RewardedInterstitialAdEventCallback
 import com.google.android.libraries.ads.mobile.sdk.rewardedinterstitial.RewardedInterstitialAdPreloader
@@ -23,6 +26,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class RewardedInterstitialManager(
     private val configProvider: () -> ITWingConfig,
     private val frequency: FrequencyController,
+    private val adMobReadyProvider: () -> Boolean = { true },
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val preloaderKeys = ConcurrentHashMap<String, String>()
@@ -64,11 +68,16 @@ class RewardedInterstitialManager(
             return
         }
 
+        if (!runCatching { adMobReadyProvider() }.getOrDefault(false)) {
+            AdEventTracker.log("ad_load_deferred", placement, mapOf("reason" to "gma_initialization_in_progress"))
+            return
+        }
+
         val unit = placement.adMobUnitOrNull() ?: return
         if (!canStartLoad(placementName, placement, forceRequest)) return
         val request = AdRequest.Builder(unit.adUnitId).build()
         AdEventTracker.log("ad_load_requested", placement, mapOf("provider" to "admob", "request_reason" to "preload"))
-        startPreloader(placementName, unit.adUnitId, request)
+        startPreloader(placementName, placement, unit.adUnitId, request)
     }
 
     fun show(
@@ -266,7 +275,12 @@ class RewardedInterstitialManager(
         }
     }
 
-    private fun startPreloader(placementName: String, adUnitId: String, request: AdRequest) {
+    private fun startPreloader(
+        placementName: String,
+        placement: AdPlacementConfig,
+        adUnitId: String,
+        request: AdRequest,
+    ) {
         if (preloaderKeys[placementName] == adUnitId) return
 
         preloaderKeys[placementName]?.let { RewardedInterstitialAdPreloader.destroy(it) }
@@ -275,6 +289,31 @@ class RewardedInterstitialManager(
             RewardedInterstitialAdPreloader.start(
                 adUnitId,
                 PreloadConfiguration(request, 1),
+                object : PreloadCallback {
+                    override fun onAdPreloaded(preloadKey: String, responseInfo: ResponseInfo) {
+                        AdEventTracker.log(
+                            "ad_loaded",
+                            placement,
+                            mapOf(
+                                "provider" to "admob",
+                                "response_id" to responseInfo.responseId,
+                                "adapter" to responseInfo.adapterClassName,
+                            ),
+                        )
+                    }
+
+                    override fun onAdFailedToPreload(preloadKey: String, loadAdError: LoadAdError) {
+                        AdEventTracker.log(
+                            "rewarded_load_failed",
+                            placement,
+                            mapOf(
+                                "provider" to "admob",
+                                "code" to loadAdError.code.toString(),
+                                "message" to loadAdError.message,
+                            ),
+                        )
+                    }
+                },
             )
             true
         }.getOrDefault(false)
@@ -302,6 +341,7 @@ class RewardedInterstitialManager(
         val timeoutMs = (app["loading_ad_timeout_ms"] as? Number)?.toLong() ?: 7000L
         val lottieUrl = app["loading_lottie_url"] as? String
         val startedAt = System.currentTimeMillis()
+        var loadRequested = runCatching { adMobReadyProvider() }.getOrDefault(false)
         loadingDialog.show(lottieUrl)
 
         fun poll() {
@@ -330,6 +370,11 @@ class RewardedInterstitialManager(
                     presentAd(activity, placementName, placement, ad, onReward, onComplete)
                 }
                 return
+            }
+
+            if (!loadRequested && runCatching { adMobReadyProvider() }.getOrDefault(false)) {
+                load(activity, placementName, forceRequest = true)
+                loadRequested = true
             }
 
             if (System.currentTimeMillis() - startedAt >= timeoutMs) {

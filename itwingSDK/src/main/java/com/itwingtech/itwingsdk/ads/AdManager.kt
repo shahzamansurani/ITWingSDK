@@ -22,8 +22,8 @@ class AdManager(
     private val frequencyController = FrequencyController(contextProvider)
     private val bannerLoader by lazy { BannerLoader(configProvider) }
     private val interstitialManager by lazy { InterstitialManager(configProvider = configProvider, frequency = frequencyController) }
-    private val rewardedManager by lazy { RewardedManager(configProvider, frequencyController) }
-    private val rewardedInterstitialManager by lazy { RewardedInterstitialManager(configProvider, frequencyController) }
+    private val rewardedManager by lazy { RewardedManager(configProvider, frequencyController, adMobReadyProvider) }
+    private val rewardedInterstitialManager by lazy { RewardedInterstitialManager(configProvider, frequencyController, adMobReadyProvider) }
     private val appOpenManager by lazy {
         AppOpenManager(
             configProvider = configProvider,
