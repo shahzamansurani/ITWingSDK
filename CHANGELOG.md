@@ -5,6 +5,11 @@
 - Added the approved responsive full-screen paywall with admin-managed copy, benefit rows, recommended-plan selection, localized store pricing, restore/legal actions, and once-per-day eligible foreground presentation.
 - Preserved Google Play product, offer, entitlement, restore, plan-change, and ad suppression behavior while preventing paywall and fullscreen-ad stacking.
 
+## ITWingSDK v1.81
+
+- Restored AdMob-first rewarded and rewarded-interstitial delivery when custom creatives are configured as fallbacks.
+- Replaced the rewarded opt-in “Not now” action with “Buy Premium”, opening the existing purchase flow without changing billing callbacks.
+
 ## ITWingSDK v1.79
 
 - Published the approved full-screen paywall interaction and visual parity updates.
