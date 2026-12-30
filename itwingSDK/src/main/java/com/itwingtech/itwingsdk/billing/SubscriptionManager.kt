@@ -28,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ConcurrentHashMap
 import java.time.LocalDate
@@ -281,7 +282,7 @@ class SubscriptionManager(
         }
 
         mainHandler.postDelayed({
-            if (!launchStarted.get()) {
+            if (launchStarted.compareAndSet(false, true)) {
                 complete(
                     failedResult(
                         BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE,
@@ -292,8 +293,11 @@ class SubscriptionManager(
         }, 10_000L)
 
         connect(activity) {
+            if (completed.get()) return@connect
             ensureProductDetailsLoaded(product.productId) {
-                launchStarted.set(true)
+                if (completed.get() || !launchStarted.compareAndSet(false, true)) {
+                    return@ensureProductDetailsLoaded
+                }
                 launchPurchaseAndWaitForCompletion(activity, product, ::complete)
             }
         }
@@ -317,7 +321,15 @@ class SubscriptionManager(
     }
 
     fun showPurchaseDialog(activity: Activity, onResult: (BillingResult) -> Unit = {}) {
-        if (!dialogInFlight.compareAndSet(false, true)) return
+        if (!dialogInFlight.compareAndSet(false, true)) {
+            onResult(
+                failedResult(
+                    BillingClient.BillingResponseCode.ERROR,
+                    "A purchase dialog is already open.",
+                ),
+            )
+            return
+        }
         val products = products().filter { it.isGooglePlayStore() && it.productId.isNotBlank() }
         SDKTelemetry.track("purchase_dialog_shown", mapOf("product_count" to products.size))
 
@@ -345,6 +357,7 @@ class SubscriptionManager(
 
         fun renderDialog() = mainHandler.post {
             if (activity.isFinishing || activity.isDestroyed) {
+                dialogInFlight.set(false)
                 onResult(
                     failedResult(
                         BillingClient.BillingResponseCode.ERROR,
@@ -563,9 +576,21 @@ class SubscriptionManager(
                 }
 
                 replacePlayOwnership(restored)
-                restored.forEach { purchase -> verifyPurchase(purchase) }
-                SDKTelemetry.track("purchase_restore_completed", mapOf("active" to isAdFree(), "purchase_count" to restored.size))
-                onComplete?.invoke(isAdFree())
+                if (restored.isEmpty()) {
+                    SDKTelemetry.track("purchase_restore_completed", mapOf("active" to isAdFree(), "purchase_count" to 0))
+                    onComplete?.invoke(isAdFree())
+                } else {
+                    val remaining = AtomicInteger(restored.size)
+                    val finishRestore: () -> Unit = {
+                        if (remaining.decrementAndGet() == 0) {
+                            mainHandler.post {
+                                SDKTelemetry.track("purchase_restore_completed", mapOf("active" to isAdFree(), "purchase_count" to restored.size))
+                                onComplete?.invoke(isAdFree())
+                            }
+                        }
+                    }
+                    restored.forEach { purchase -> verifyPurchase(purchase, finishRestore) }
+                }
             }
         }
     }
@@ -640,14 +665,18 @@ class SubscriptionManager(
         queryProducts(onComplete)
     }
 
-    private fun verifyPurchase(purchase: Purchase) {
-        val productId = purchase.products.firstOrNull() ?: return
+    private fun verifyPurchase(purchase: Purchase, onComplete: (() -> Unit)? = null) {
+        val productId = purchase.products.firstOrNull() ?: run {
+            onComplete?.invoke()
+            return
+        }
         if (purchase.purchaseState != Purchase.PurchaseState.PURCHASED) {
             lastBillingMessage = "Purchase is not completed yet: ${purchase.purchaseState}"
             SDKTelemetry.track(
                 "purchase_pending",
                 mapOf("product_id" to productId, "purchase_state" to purchase.purchaseState),
             )
+            onComplete?.invoke()
             return
         }
         purchase.products.forEach { activePurchases[it.trim()] = purchase }
@@ -689,14 +718,14 @@ class SubscriptionManager(
                 "purchase_signature_invalid",
                 mapOf("product_id" to productId, "product_type" to if (productType == ProductType.INAPP) "inapp" else "subscription"),
             )
+            onComplete?.invoke()
             return
-        }
-        if (adminProduct?.isConsumable() != true) {
-            acknowledgeIfNeeded(purchase)
         }
         scope.launch(Dispatchers.IO) {
             val result = runCatching {
-                repositoryProvider()?.verifySubscriptionPurchase(
+                val verificationRepository = repository
+                    ?: error("Subscription verification is unavailable.")
+                verificationRepository.verifySubscriptionPurchase(
                     productId = productId,
                     purchaseToken = purchase.purchaseToken,
                     productType = if (productType == ProductType.INAPP) "inapp" else "subscription",
@@ -718,6 +747,9 @@ class SubscriptionManager(
                 )
                 finishPurchaseIfNeeded(purchase, adminProduct)
                 recordPlayOwnership(purchase, adminProduct)
+                if (adminProduct?.isConsumable() != true) {
+                    acknowledgeIfNeeded(purchase)
+                }
                 repositoryProvider()?.clearPendingPlan()
                 completePendingPurchase(
                     productId,
@@ -726,6 +758,7 @@ class SubscriptionManager(
                         .setDebugMessage("Purchase completed successfully.")
                         .build(),
                 )
+                onComplete?.invoke()
             }.onFailure {
                 repositoryProvider()?.clearPendingPlan()
                 lastBillingMessage = it.message
@@ -740,6 +773,7 @@ class SubscriptionManager(
                         it.message ?: "Purchase completed in Google Play, but server verification failed. Please try restore purchase.",
                     ),
                 )
+                onComplete?.invoke()
             }
         }
     }
@@ -849,15 +883,14 @@ class SubscriptionManager(
         val desiredOfferId = adminProduct?.offerId?.trim().takeUnless { it.isNullOrBlank() }
 
         if (desiredBasePlanId == null && desiredOfferId == null) {
-            return offers.firstOrNull()?.offerToken
+            // Do not guess when Google returned multiple eligible plans.
+            return offers.singleOrNull()?.offerToken
         }
 
         return offers.firstOrNull { offer ->
             (desiredBasePlanId == null || offer.basePlanId.equals(desiredBasePlanId, ignoreCase = true))
                 && (desiredOfferId == null || offer.offerId.equals(desiredOfferId, ignoreCase = true))
-        }?.offerToken ?: offers.firstOrNull { offer ->
-            desiredBasePlanId != null && offer.basePlanId.equals(desiredBasePlanId, ignoreCase = true)
-        }?.offerToken ?: offers.firstOrNull()?.offerToken
+        }?.offerToken
     }
 
     private fun isCurrentPlan(product: SubscriptionProductConfig): Boolean {
