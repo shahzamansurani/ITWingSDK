@@ -8,9 +8,6 @@ import com.google.android.libraries.ads.mobile.sdk.common.AdRequest
 import com.google.android.libraries.ads.mobile.sdk.common.AdValue
 import com.google.android.libraries.ads.mobile.sdk.common.FullScreenContentError
 import com.google.android.libraries.ads.mobile.sdk.common.LoadAdError
-import com.google.android.libraries.ads.mobile.sdk.common.PreloadConfiguration
-import com.google.android.libraries.ads.mobile.sdk.common.PreloadCallback
-import com.google.android.libraries.ads.mobile.sdk.common.ResponseInfo
 import com.google.android.libraries.ads.mobile.sdk.rewarded.RewardedAd
 import com.google.android.libraries.ads.mobile.sdk.rewarded.RewardedAdEventCallback
 import com.google.android.libraries.ads.mobile.sdk.rewarded.RewardedAdPreloader
@@ -30,6 +27,13 @@ class RewardedManager(
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val preloaderKeys = ConcurrentHashMap<String, String>()
+    /**
+     * Rewarded ads are loaded directly rather than relying only on the next-gen
+     * preloader.  The preloader can report NoFill without exposing a usable
+     * rewarded instance even when the normal rewarded request can succeed.
+     */
+    private val directlyLoadedAds = ConcurrentHashMap<String, RewardedAd>()
+    private val directLoadInFlight = ConcurrentHashMap<String, Boolean>()
     private val lastLoadAttemptAt = ConcurrentHashMap<String, Long>()
     private val activeShowRequests = ConcurrentHashMap<String, Boolean>()
     private val customRenderer = CustomFullscreenAdRenderer()
@@ -205,6 +209,8 @@ class RewardedManager(
     fun clearAll() {
         preloaderKeys.values.forEach { RewardedAdPreloader.destroy(it) }
         preloaderKeys.clear()
+        directlyLoadedAds.clear()
+        directLoadInFlight.clear()
     }
 
     private fun presentAd(
@@ -293,46 +299,51 @@ class RewardedManager(
         adUnitId: String,
         request: AdRequest,
     ) {
-        if (preloaderKeys[placementName] == adUnitId) return
+        if (directlyLoadedAds.containsKey(placementName) || directLoadInFlight.putIfAbsent(placementName, true) != null) return
 
-        preloaderKeys[placementName]?.let { RewardedAdPreloader.destroy(it) }
-        preloaderKeys.remove(placementName)
-        val started = runCatching {
-            RewardedAdPreloader.start(
-                adUnitId,
-                PreloadConfiguration(request, 1),
-                object : PreloadCallback {
-                    override fun onAdPreloaded(preloadKey: String, responseInfo: ResponseInfo) {
-                        AdEventTracker.log(
-                            "ad_loaded",
-                            placement,
-                            mapOf(
-                                "provider" to "admob",
-                                "response_id" to responseInfo.responseId,
-                                "adapter" to responseInfo.adapterClassName,
-                            ),
-                        )
-                    }
+        runCatching {
+            // Use the normal rewarded request API for the user-facing path.
+            // This avoids the next-gen preloader returning NoFill while a
+            // standard rewarded request is still available for the device.
+            RewardedAd.load(request, object : com.google.android.libraries.ads.mobile.sdk.common.AdLoadCallback<RewardedAd> {
+                override fun onAdLoaded(ad: RewardedAd) {
+                    // Ignore a late callback after the loading dialog timed
+                    // out and the request was explicitly cleared.
+                    if (directLoadInFlight.remove(placementName) == null) return
+                    directlyLoadedAds[placementName] = ad
+                    AdEventTracker.log(
+                        "ad_loaded",
+                        placement,
+                        mapOf("provider" to "admob", "request_path" to "direct_rewarded_load"),
+                    )
+                }
 
-                    override fun onAdFailedToPreload(preloadKey: String, loadAdError: LoadAdError) {
-                        AdEventTracker.log(
-                            "rewarded_load_failed",
-                            placement,
-                            mapOf(
-                                "provider" to "admob",
-                                "code" to loadAdError.code.toString(),
-                                "message" to loadAdError.message,
-                            ),
-                        )
-                    }
-                },
+                override fun onAdFailedToLoad(loadAdError: LoadAdError) {
+                    directLoadInFlight.remove(placementName)
+                    AdEventTracker.log(
+                        "rewarded_load_failed",
+                        placement,
+                        mapOf(
+                            "provider" to "admob",
+                            "request_path" to "direct_rewarded_load",
+                            "code" to loadAdError.code.toString(),
+                            "message" to loadAdError.message,
+                        ),
+                    )
+                }
+            })
+        }.onFailure {
+            directLoadInFlight.remove(placementName)
+            AdEventTracker.log(
+                "rewarded_load_failed",
+                placement,
+                mapOf("provider" to "admob", "request_path" to "direct_rewarded_load", "message" to (it.message ?: "load_exception")),
             )
-            true
-        }.getOrDefault(false)
-        if (started) preloaderKeys[placementName] = adUnitId
+        }
     }
 
     private fun pollPreloadedAd(placementName: String): RewardedAd? {
+        directlyLoadedAds.remove(placementName)?.let { return it }
         val key = preloaderKeys[placementName] ?: return null
         val ad = runCatching { RewardedAdPreloader.pollAd(key) }.getOrNull()
         if (ad != null) {
@@ -353,8 +364,12 @@ class RewardedManager(
         val app = configProvider().app
         val timeoutMs = (app["loading_ad_timeout_ms"] as? Number)?.toLong() ?: 7000L
         val lottieUrl = app["loading_lottie_url"] as? String
-        val startedAt = System.currentTimeMillis()
         var loadRequested = runCatching { adMobReadyProvider() }.getOrDefault(false)
+        // Do not spend the ad-load timeout while Google Mobile Ads is still
+        // initializing.  Falling back during that window made the custom
+        // creative appear on cold starts even though AdMob had not yet had a
+        // chance to service the rewarded request.
+        var requestStartedAt = if (loadRequested) System.currentTimeMillis() else 0L
         loadingDialog.show(lottieUrl)
 
         fun poll() {
@@ -396,9 +411,10 @@ class RewardedManager(
             if (!loadRequested && runCatching { adMobReadyProvider() }.getOrDefault(false)) {
                 load(activity, placementName, forceRequest = true)
                 loadRequested = true
+                requestStartedAt = System.currentTimeMillis()
             }
 
-            if (System.currentTimeMillis() - startedAt >= timeoutMs) {
+            if (loadRequested && requestStartedAt > 0L && System.currentTimeMillis() - requestStartedAt >= timeoutMs) {
                 loadingDialog.dismiss()
                 clearPreloader(placementName)
                 val placement = configProvider().ads.placements.firstOrNull { it.name == placementName }
@@ -458,6 +474,7 @@ class RewardedManager(
 
     private fun clearPreloader(placementName: String) {
         preloaderKeys.remove(placementName)?.let { RewardedAdPreloader.destroy(it) }
+        directlyLoadedAds.remove(placementName)
     }
 
     private fun preloadAfterShowIfEnabled(
