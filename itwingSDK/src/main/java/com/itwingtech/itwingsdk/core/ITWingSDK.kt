@@ -72,7 +72,7 @@ import com.itwingtech.itwingsdk.ads.ITWingRecyclerAdOptions
 import com.itwingtech.itwingsdk.ads.ITWingAdView
 
 object ITWingSDK {
-    const val VERSION: String = "1.82"
+    const val VERSION: String = "1.83"
     private const val BILLING_STARTUP_TIMEOUT_MS = 8_000L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -2273,11 +2273,9 @@ object ITWingSDK {
         productId: String
     ): com.android.billingclient.api.BillingResult {
         if (::subscriptions.isInitialized) {
-            subscriptions.launchPurchaseWhenReady(activity, productId) { }
-            return com.android.billingclient.api.BillingResult.newBuilder()
-                .setResponseCode(com.android.billingclient.api.BillingClient.BillingResponseCode.OK)
-                .setDebugMessage("Purchase flow requested. Google Play Billing will open when ready.")
-                .build()
+            // This overload is synchronous. Return the actual launchBillingFlow result
+            // instead of reporting OK before Google Play has accepted the flow.
+            return subscriptions.launchPurchase(activity, productId)
         }
 
         return BillingResult.newBuilder()
