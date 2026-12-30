@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+## ITWingSDK v1.83
+
+- Hardened Google Play subscription checkout against billing readiness races and premature success responses.
+- Kept all Admin-configured paywall products visible while validating the selected product and offer before checkout.
+- Moved acknowledgement after server verification and made restore completion wait for asynchronous verification.
+- Rejected false-positive server verification responses and corrected purchase-dialog lifecycle cleanup.
+
 
 - Added the approved responsive full-screen paywall with admin-managed copy, benefit rows, recommended-plan selection, localized store pricing, restore/legal actions, and once-per-day eligible foreground presentation.
 - Preserved Google Play product, offer, entitlement, restore, plan-change, and ad suppression behavior while preventing paywall and fullscreen-ad stacking.
