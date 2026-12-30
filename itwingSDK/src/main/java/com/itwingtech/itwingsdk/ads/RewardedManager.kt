@@ -13,6 +13,7 @@ import com.google.android.libraries.ads.mobile.sdk.rewarded.RewardedAdEventCallb
 import com.google.android.libraries.ads.mobile.sdk.rewarded.RewardedAdPreloader
 import com.itwingtech.itwingsdk.core.AdPlacementConfig
 import com.itwingtech.itwingsdk.core.ITWingConfig
+import com.itwingtech.itwingsdk.core.ITWingSDK
 import com.itwingtech.itwingsdk.utils.NetworkState
 import com.itwingtech.itwingsdk.utils.runOnMain
 import com.itwingtech.itwingsdk.utils.safeCallback
@@ -56,12 +57,16 @@ class RewardedManager(
             it.name == placementName && it.enabled && it.format == "rewarded"
         } ?: return
 
-        if (customRenderer.canRender(placement)) {
+        // A custom creative is a fallback by default.  Only render it before
+        // AdMob when the placement is explicitly configured as custom-only or
+        // there is no usable AdMob unit.  The previous unconditional check
+        // made every placement with a custom creative bypass real rewarded ads.
+        if (placement.shouldRenderCustomBeforeAdMob() && customRenderer.canRender(placement)) {
             customRenderer.preload(activity, placement)
             return
         }
 
-        val unit = placement.units.firstOrNull { it.network == "admob" } ?: return
+        val unit = placement.adMobUnitOrNull() ?: return
         if (!canStartLoad(placementName, placement, forceRequest)) return
         val request = AdRequest.Builder(unit.adUnitId).build()
         AdEventTracker.log("ad_load_requested", placement, mapOf("provider" to "admob", "request_reason" to "preload"))
@@ -114,7 +119,9 @@ class RewardedManager(
             return
         }
 
-        if (!customRenderer.canRender(placement) && placement.units.none { it.network.equals("admob", true) && it.adUnitId.isNotBlank() }) {
+        val hasAdMobUnit = placement.adMobUnitOrNull() != null
+        val hasCustomPrimary = placement.shouldRenderCustomBeforeAdMob() && customRenderer.canRender(placement)
+        if (!hasAdMobUnit && !hasCustomPrimary) {
             AdFailureDialog.show(activity, config.adPrimaryColor(), "No valid AdMob unit is configured for this rewarded placement.")
             safeCallback(onUnavailableOrSkipped)
             return
@@ -136,7 +143,7 @@ class RewardedManager(
 
         val showAd = showAd@{
             AdEventTracker.log("ad_show_requested", placement)
-            if (customRenderer.canRender(placement)) {
+            if (placement.shouldRenderCustomBeforeAdMob() && customRenderer.canRender(placement)) {
                 val customRewardEarned = AtomicBoolean(false)
                 val shown = customRenderer.show(activity, placement, reward = {
                     AdEventTracker.log("ad_reward_earned", placement)
@@ -177,9 +184,10 @@ class RewardedManager(
             RewardedIntroDialog.show(activity, placement, config.adPrimaryColor(), onSkip = {
                 AdEventTracker.log("ad_opt_out", placement)
                 guardedUnavailable()
-            }) {
-                showAd()
-            }
+            }, onBuyPremium = {
+                guardedUnavailable()
+                ITWingSDK.showPurchaseDialog(activity)
+            }, onWatch = { showAd() })
         } else {
             showAd()
         }

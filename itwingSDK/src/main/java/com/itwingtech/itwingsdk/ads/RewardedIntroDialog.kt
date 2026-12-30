@@ -28,7 +28,8 @@ internal object RewardedIntroDialog {
         placement: AdPlacementConfig,
         primaryColor: Int,
         onSkip: () -> Unit,
-        onWatch: () -> Unit
+        onWatch: () -> Unit,
+        onBuyPremium: () -> Unit = {},
     ) {
         runOnMain {
 
@@ -60,6 +61,15 @@ internal object RewardedIntroDialog {
                     true
 
                 safeCallback(onWatch)
+            }
+
+            fun callBuyPremiumOnce() {
+                if (callbackCalled) {
+                    return
+                }
+
+                callbackCalled = true
+                safeCallback(onBuyPremium)
             }
 
             runCatching {
@@ -176,6 +186,17 @@ internal object RewardedIntroDialog {
                         findViewById<MaterialButton?>(
                             R.id.btnSkip
                         )?.apply {
+                            val configuredLabel = (placement.metadata["intro_negative_text"] as? String)
+                                ?.trim()
+                                ?.takeIf { it.isNotBlank() }
+                            text = if (configuredLabel == null ||
+                                configuredLabel.equals("skip", ignoreCase = true) ||
+                                configuredLabel.equals("not now", ignoreCase = true)
+                            ) {
+                                "Buy Premium"
+                            } else {
+                                configuredLabel
+                            }
                             val cancelTextColor = sdkColor("rewarded_cancel_text_color", "dialog_negative_text_color", fallback = descriptionColor)
                             setTextColor(cancelTextColor)
                             strokeColor = ColorStateList.valueOf(Color.TRANSPARENT)
@@ -186,7 +207,7 @@ internal object RewardedIntroDialog {
                                     dismiss()
                                 }
 
-                                callSkipOnce()
+                                callBuyPremiumOnce()
                             }
                         }
 

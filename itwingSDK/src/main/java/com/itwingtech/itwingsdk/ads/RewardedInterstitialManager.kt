@@ -13,6 +13,7 @@ import com.google.android.libraries.ads.mobile.sdk.rewardedinterstitial.Rewarded
 import com.google.android.libraries.ads.mobile.sdk.rewardedinterstitial.RewardedInterstitialAdPreloader
 import com.itwingtech.itwingsdk.core.AdPlacementConfig
 import com.itwingtech.itwingsdk.core.ITWingConfig
+import com.itwingtech.itwingsdk.core.ITWingSDK
 import com.itwingtech.itwingsdk.utils.NetworkState
 import com.itwingtech.itwingsdk.utils.runOnMain
 import com.itwingtech.itwingsdk.utils.safeCallback
@@ -56,12 +57,14 @@ class RewardedInterstitialManager(
             it.name == placementName && it.enabled && it.format == "rewarded_interstitial"
         } ?: return
 
-        if (customRenderer.canRender(placement)) {
+        // Keep custom campaigns as a fallback unless admin explicitly selects
+        // custom-only (or no AdMob unit exists).
+        if (placement.shouldRenderCustomBeforeAdMob() && customRenderer.canRender(placement)) {
             customRenderer.preload(activity, placement)
             return
         }
 
-        val unit = placement.units.firstOrNull { it.network == "admob" } ?: return
+        val unit = placement.adMobUnitOrNull() ?: return
         if (!canStartLoad(placementName, placement, forceRequest)) return
         val request = AdRequest.Builder(unit.adUnitId).build()
         AdEventTracker.log("ad_load_requested", placement, mapOf("provider" to "admob", "request_reason" to "preload"))
@@ -107,7 +110,9 @@ class RewardedInterstitialManager(
             return
         }
 
-        if (!customRenderer.canRender(placement) && placement.units.none { it.network.equals("admob", true) && it.adUnitId.isNotBlank() }) {
+        val hasAdMobUnit = placement.adMobUnitOrNull() != null
+        val hasCustomPrimary = placement.shouldRenderCustomBeforeAdMob() && customRenderer.canRender(placement)
+        if (!hasAdMobUnit && !hasCustomPrimary) {
             AdFailureDialog.show(activity, config.adPrimaryColor(), "No valid AdMob unit is configured for this rewarded interstitial placement.")
             return
         }
@@ -124,11 +129,14 @@ class RewardedInterstitialManager(
             activeShowRequests.remove(placementName)
         }
 
-        if (customRenderer.canRender(placement)) {
+        if (placement.shouldRenderCustomBeforeAdMob() && customRenderer.canRender(placement)) {
             RewardedIntroDialog.show(activity, placement, config.adPrimaryColor(), onSkip = {
                 AdEventTracker.log("ad_opt_out", placement)
                 guardedCancel()
-            }) {
+            }, onBuyPremium = {
+                guardedCancel()
+                ITWingSDK.showPurchaseDialog(activity)
+            }, onWatch = {
                 AdEventTracker.log("ad_show_requested", placement)
                 val customRewardEarned = AtomicBoolean(false)
                 val shown = customRenderer.show(activity, placement, reward = {
@@ -154,14 +162,17 @@ class RewardedInterstitialManager(
                     frequency.markShown(placement)
                     AdEventTracker.log("ad_impression", placement)
                 }
-            }
+            })
             return
         }
 
         RewardedIntroDialog.show(activity, placement, config.adPrimaryColor(), onSkip = {
             AdEventTracker.log("ad_opt_out", placement)
             guardedCancel()
-        }) {
+        }, onBuyPremium = {
+            guardedCancel()
+            ITWingSDK.showPurchaseDialog(activity)
+        }, onWatch = {
             AdEventTracker.log("ad_show_requested", placement)
             val ad = pollPreloadedAd(placementName)
             if (ad == null) {
@@ -171,7 +182,7 @@ class RewardedInterstitialManager(
             }
 
             presentAd(activity, placementName, placement, ad, guardedReward, guardedComplete)
-        }
+        })
     }
 
     fun clearAll() {
