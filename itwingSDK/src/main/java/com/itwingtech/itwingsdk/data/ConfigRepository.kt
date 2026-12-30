@@ -211,12 +211,18 @@ class ConfigRepository(
                 if (!purchaseOriginalJson.isNullOrBlank()) put("purchase_original_json", purchaseOriginalJson)
                 if (!formattedPrice.isNullOrBlank()) put("formatted_price", formattedPrice)
             },
-    ).also { updateEntitlementFromResponse(it) }
+    ).also {
+        requireSuccessfulBusinessResponse(it, "subscription verification")
+        updateEntitlementFromResponse(it)
+    }
 
     suspend fun restoreSubscriptions(): JSONObject = signedPost(
         "/subscriptions/restore",
         JSONObject().put("install_id", installId()),
-    ).also { updateEntitlementFromResponse(it) }
+    ).also {
+        requireSuccessfulBusinessResponse(it, "subscription restore")
+        updateEntitlementFromResponse(it)
+    }
 
     suspend fun submitAttribution(values: Map<String, String?>): JSONObject = signedPost(
         "/attribution/install-referrer",
@@ -867,6 +873,18 @@ class ConfigRepository(
             if (!response.isSuccessful) error("SDK request failed: ${response.code} ${responseBody.take(300)}")
             JSONObject(responseBody)
         }
+    }
+
+    private fun requireSuccessfulBusinessResponse(root: JSONObject, operation: String) {
+        val rootFailed = root.has("success") && !root.optBoolean("success")
+        val data = root.optJSONObject("data")
+        val dataFailed = data?.has("success") == true && !data.optBoolean("success")
+        if (!rootFailed && !dataFailed) return
+
+        val error = root.optJSONObject("error") ?: data?.optJSONObject("error")
+        val message = error?.optString("message").orEmpty()
+            .ifBlank { root.optString("message").ifBlank { "$operation was rejected by the server." } }
+        throw IllegalStateException(message)
     }
 
     private suspend fun signedRequest(
