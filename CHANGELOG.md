@@ -5,6 +5,11 @@
 - Added the approved responsive full-screen paywall with admin-managed copy, benefit rows, recommended-plan selection, localized store pricing, restore/legal actions, and once-per-day eligible foreground presentation.
 - Preserved Google Play product, offer, entitlement, restore, plan-change, and ad suppression behavior while preventing paywall and fullscreen-ad stacking.
 
+## ITWingSDK v1.82
+
+- Fixed the rewarded AdMob initialization race: rewarded and rewarded-interstitial requests now wait for Google Mobile Ads readiness before loading.
+- Added provider-aware rewarded load telemetry and retained custom creative fallback only after an AdMob load or presentation failure.
+
 ## ITWingSDK v1.81
 
 - Restored AdMob-first rewarded and rewarded-interstitial delivery when custom creatives are configured as fallbacks.
