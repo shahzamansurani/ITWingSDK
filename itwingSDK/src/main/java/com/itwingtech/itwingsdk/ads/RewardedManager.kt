@@ -65,6 +65,16 @@ class RewardedManager(
             it.name == placementName && it.enabled && it.format == "rewarded"
         } ?: return
 
+        // Admin delivery mode is authoritative.  Never request AdMob for an
+        // explicitly custom-only placement, even if stale AdMob units are
+        // still present in an older cached config.
+        if (placement.deliveryMode() == "disabled") return
+        if (placement.deliveryMode() == "custom_only") {
+            if (customRenderer.canRender(placement)) customRenderer.preload(activity, placement)
+            else AdEventTracker.log("ad_custom_unavailable", placement, mapOf("reason" to "custom_only_without_creative"))
+            return
+        }
+
         // A custom creative is a fallback by default.  Only render it before
         // AdMob when the placement is explicitly configured as custom-only or
         // there is no usable AdMob unit.  The previous unconditional check
@@ -125,6 +135,17 @@ class RewardedManager(
             return
         }
 
+        if (placement.deliveryMode() == "disabled") {
+            AdFailureDialog.show(activity, config.adPrimaryColor(), "Rewarded ads are disabled for this placement.")
+            safeCallback(onUnavailableOrSkipped)
+            return
+        }
+        if (placement.deliveryMode() == "custom_only" && !customRenderer.canRender(placement)) {
+            AdFailureDialog.show(activity, config.adPrimaryColor(), "No custom rewarded ad is configured for this placement.")
+            safeCallback(onUnavailableOrSkipped)
+            return
+        }
+
         if (!frequency.canShow(placement)) {
             AdEventTracker.log("ad_frequency_capped", placement)
             AdFailureDialog.show(activity, config.adPrimaryColor(), "This ad reached its display limit. Please try again later.")
@@ -132,7 +153,7 @@ class RewardedManager(
             return
         }
 
-        val hasAdMobUnit = placement.adMobUnitOrNull() != null
+        val hasAdMobUnit = placement.deliveryMode() != "custom_only" && placement.adMobUnitOrNull() != null
         val hasCustomPrimary = placement.shouldRenderCustomBeforeAdMob() && customRenderer.canRender(placement)
         if (!hasAdMobUnit && !hasCustomPrimary) {
             AdFailureDialog.show(activity, config.adPrimaryColor(), "No valid AdMob unit is configured for this rewarded placement.")

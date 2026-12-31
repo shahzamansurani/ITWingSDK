@@ -8,12 +8,8 @@ import com.google.android.libraries.ads.mobile.sdk.common.AdRequest
 import com.google.android.libraries.ads.mobile.sdk.common.AdValue
 import com.google.android.libraries.ads.mobile.sdk.common.FullScreenContentError
 import com.google.android.libraries.ads.mobile.sdk.common.LoadAdError
-import com.google.android.libraries.ads.mobile.sdk.common.PreloadConfiguration
-import com.google.android.libraries.ads.mobile.sdk.common.PreloadCallback
-import com.google.android.libraries.ads.mobile.sdk.common.ResponseInfo
 import com.google.android.libraries.ads.mobile.sdk.rewardedinterstitial.RewardedInterstitialAd
 import com.google.android.libraries.ads.mobile.sdk.rewardedinterstitial.RewardedInterstitialAdEventCallback
-import com.google.android.libraries.ads.mobile.sdk.rewardedinterstitial.RewardedInterstitialAdPreloader
 import com.itwingtech.itwingsdk.core.AdPlacementConfig
 import com.itwingtech.itwingsdk.core.ITWingConfig
 import com.itwingtech.itwingsdk.core.ITWingSDK
@@ -29,7 +25,8 @@ class RewardedInterstitialManager(
     private val adMobReadyProvider: () -> Boolean = { true },
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val preloaderKeys = ConcurrentHashMap<String, String>()
+    private val directlyLoadedAds = ConcurrentHashMap<String, RewardedInterstitialAd>()
+    private val directLoadInFlight = ConcurrentHashMap<String, Boolean>()
     private val lastLoadAttemptAt = ConcurrentHashMap<String, Long>()
     private val activeShowRequests = ConcurrentHashMap<String, Boolean>()
     private val customRenderer = CustomFullscreenAdRenderer()
@@ -60,6 +57,15 @@ class RewardedInterstitialManager(
         val placement = config.ads.placements.firstOrNull {
             it.name == placementName && it.enabled && it.format == "rewarded_interstitial"
         } ?: return
+
+        // Admin delivery mode is authoritative, including when a cached
+        // config still contains an old AdMob unit.
+        if (placement.deliveryMode() == "disabled") return
+        if (placement.deliveryMode() == "custom_only") {
+            if (customRenderer.canRender(placement)) customRenderer.preload(activity, placement)
+            else AdEventTracker.log("ad_custom_unavailable", placement, mapOf("reason" to "custom_only_without_creative"))
+            return
+        }
 
         // Keep custom campaigns as a fallback unless admin explicitly selects
         // custom-only (or no AdMob unit exists).
@@ -113,13 +119,22 @@ class RewardedInterstitialManager(
             return
         }
 
+        if (placement.deliveryMode() == "disabled") {
+            AdFailureDialog.show(activity, config.adPrimaryColor(), "Rewarded interstitial ads are disabled for this placement.")
+            return
+        }
+        if (placement.deliveryMode() == "custom_only" && !customRenderer.canRender(placement)) {
+            AdFailureDialog.show(activity, config.adPrimaryColor(), "No custom rewarded interstitial ad is configured for this placement.")
+            return
+        }
+
         if (!frequency.canShow(placement)) {
             AdEventTracker.log("ad_frequency_capped", placement)
             AdFailureDialog.show(activity, config.adPrimaryColor(), "This ad reached its display interval or frequency limit. Please try again later.")
             return
         }
 
-        val hasAdMobUnit = placement.adMobUnitOrNull() != null
+        val hasAdMobUnit = placement.deliveryMode() != "custom_only" && placement.adMobUnitOrNull() != null
         val hasCustomPrimary = placement.shouldRenderCustomBeforeAdMob() && customRenderer.canRender(placement)
         if (!hasAdMobUnit && !hasCustomPrimary) {
             AdFailureDialog.show(activity, config.adPrimaryColor(), "No valid AdMob unit is configured for this rewarded interstitial placement.")
@@ -195,8 +210,8 @@ class RewardedInterstitialManager(
     }
 
     fun clearAll() {
-        preloaderKeys.values.forEach { RewardedInterstitialAdPreloader.destroy(it) }
-        preloaderKeys.clear()
+        directlyLoadedAds.clear()
+        directLoadInFlight.clear()
     }
 
     private fun presentAd(
@@ -281,53 +296,49 @@ class RewardedInterstitialManager(
         adUnitId: String,
         request: AdRequest,
     ) {
-        if (preloaderKeys[placementName] == adUnitId) return
+        if (directlyLoadedAds.containsKey(placementName) || directLoadInFlight.putIfAbsent(placementName, true) != null) return
 
-        preloaderKeys[placementName]?.let { RewardedInterstitialAdPreloader.destroy(it) }
-        preloaderKeys.remove(placementName)
-        val started = runCatching {
-            RewardedInterstitialAdPreloader.start(
-                adUnitId,
-                PreloadConfiguration(request, 1),
-                object : PreloadCallback {
-                    override fun onAdPreloaded(preloadKey: String, responseInfo: ResponseInfo) {
-                        AdEventTracker.log(
-                            "ad_loaded",
-                            placement,
-                            mapOf(
-                                "provider" to "admob",
-                                "response_id" to responseInfo.responseId,
-                                "adapter" to responseInfo.adapterClassName,
-                            ),
-                        )
-                    }
+        runCatching {
+            // Use Google's normal single-ad load path.  The next-gen
+            // preloader can report NoFill without exposing a usable ad to the
+            // show path, which caused custom fallback to appear on every tap.
+            RewardedInterstitialAd.load(request, object : com.google.android.libraries.ads.mobile.sdk.common.AdLoadCallback<RewardedInterstitialAd> {
+                override fun onAdLoaded(ad: RewardedInterstitialAd) {
+                    if (directLoadInFlight.remove(placementName) == null) return
+                    directlyLoadedAds[placementName] = ad
+                    AdEventTracker.log(
+                        "ad_loaded",
+                        placement,
+                        mapOf("provider" to "admob", "request_path" to "direct_rewarded_interstitial_load"),
+                    )
+                }
 
-                    override fun onAdFailedToPreload(preloadKey: String, loadAdError: LoadAdError) {
-                        AdEventTracker.log(
-                            "rewarded_load_failed",
-                            placement,
-                            mapOf(
-                                "provider" to "admob",
-                                "code" to loadAdError.code.toString(),
-                                "message" to loadAdError.message,
-                            ),
-                        )
-                    }
-                },
+                override fun onAdFailedToLoad(loadAdError: LoadAdError) {
+                    directLoadInFlight.remove(placementName)
+                    AdEventTracker.log(
+                        "rewarded_load_failed",
+                        placement,
+                        mapOf(
+                            "provider" to "admob",
+                            "request_path" to "direct_rewarded_interstitial_load",
+                            "code" to loadAdError.code.toString(),
+                            "message" to loadAdError.message,
+                        ),
+                    )
+                }
+            })
+        }.onFailure {
+            directLoadInFlight.remove(placementName)
+            AdEventTracker.log(
+                "rewarded_load_failed",
+                placement,
+                mapOf("provider" to "admob", "request_path" to "direct_rewarded_interstitial_load", "message" to (it.message ?: "load_exception")),
             )
-            true
-        }.getOrDefault(false)
-        if (started) preloaderKeys[placementName] = adUnitId
+        }
     }
 
     private fun pollPreloadedAd(placementName: String): RewardedInterstitialAd? {
-        val key = preloaderKeys[placementName] ?: return null
-        val ad = runCatching { RewardedInterstitialAdPreloader.pollAd(key) }.getOrNull()
-        if (ad != null) {
-            preloaderKeys.remove(placementName)
-            runCatching { RewardedInterstitialAdPreloader.destroy(key) }
-        }
-        return ad
+        return directlyLoadedAds.remove(placementName)
     }
 
     private fun waitForAdAndShow(
@@ -340,8 +351,8 @@ class RewardedInterstitialManager(
         val app = configProvider().app
         val timeoutMs = (app["loading_ad_timeout_ms"] as? Number)?.toLong() ?: 7000L
         val lottieUrl = app["loading_lottie_url"] as? String
-        val startedAt = System.currentTimeMillis()
         var loadRequested = runCatching { adMobReadyProvider() }.getOrDefault(false)
+        var requestStartedAt = if (loadRequested) System.currentTimeMillis() else 0L
         loadingDialog.show(lottieUrl)
 
         fun poll() {
@@ -375,9 +386,10 @@ class RewardedInterstitialManager(
             if (!loadRequested && runCatching { adMobReadyProvider() }.getOrDefault(false)) {
                 load(activity, placementName, forceRequest = true)
                 loadRequested = true
+                requestStartedAt = System.currentTimeMillis()
             }
 
-            if (System.currentTimeMillis() - startedAt >= timeoutMs) {
+            if (loadRequested && requestStartedAt > 0L && System.currentTimeMillis() - requestStartedAt >= timeoutMs) {
                 loadingDialog.dismiss()
                 clearPreloader(placementName)
                 val placement = configProvider().ads.placements.firstOrNull { it.name == placementName }
@@ -425,7 +437,7 @@ class RewardedInterstitialManager(
     }
 
     private fun clearPreloader(placementName: String) {
-        preloaderKeys.remove(placementName)?.let { RewardedInterstitialAdPreloader.destroy(it) }
+        directlyLoadedAds.remove(placementName)
     }
 
     private fun preloadAfterShowIfEnabled(
