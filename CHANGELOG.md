@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## ITWingSDK v1.85
+
+- Replaced rewarded-interstitial preloader-only loading with Google’s direct `RewardedInterstitialAd.load` path so a valid AdMob request is actually attempted before custom fallback.
+- Made Admin delivery mode authoritative for rewarded and rewarded-interstitial placements, including strict `custom_only`, `admob_only`, and `disabled` behavior.
+- Delayed the fallback timeout until the AdMob request has actually started, preserving custom fallback only for the configured fallback mode after a terminal AdMob failure.
+
 ## ITWingSDK v1.83
 
 - Hardened Google Play subscription checkout against billing readiness races and premature success responses.
