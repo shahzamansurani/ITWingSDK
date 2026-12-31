@@ -49,6 +49,21 @@ class AdDeliveryPolicyTest {
         assertEquals(null, config.customFallbackFor(current))
     }
 
+    @Test fun explicitCustomOnlyNeverUsesAdMobEvenWhenAStaleUnitExists() {
+        val current = placement(metadata = mapOf("source_mode" to "custom_only"))
+
+        assertEquals("custom_only", current.deliveryMode())
+        assertTrue(current.shouldRenderCustomBeforeAdMob())
+        assertTrue(current.allowsCustomFallback())
+    }
+
+    @Test fun fallbackModeUsesAdMobFirstWhenAUnitExists() {
+        val current = placement(metadata = mapOf("source_mode" to "admob_first_custom_fallback"))
+
+        assertFalse(current.shouldRenderCustomBeforeAdMob())
+        assertTrue(current.allowsCustomFallback())
+    }
+
     @Test fun fallbackRejectsWrongFormatCreative() {
         val wrongFormat = customNative.copy(format = "banner")
         val config = ITWingConfig(ads = AdsConfig(customAds = listOf(wrongFormat)))
